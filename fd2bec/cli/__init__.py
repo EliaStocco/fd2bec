@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Optional, Union
 
 from fd2bec.io import read as _read_structure
+from fd2bec.resources import format_bytes, peak_memory_bytes
 from fd2bec.show import print_input_arguments
 
 KEYWORDS = {
@@ -220,6 +221,7 @@ def cli(prepare_parser=None, description=None):
             # --- footer ---
             elapsed = time.time() - start
             print(f"@ Finished in {elapsed:.2f}s")
+            print(f"@ Peak memory (max RSS): {format_bytes(peak_memory_bytes())}")
             print("-------------------------------------------@")
             print()
 
