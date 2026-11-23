@@ -15,6 +15,34 @@ from fd2bec.show import print_scripts
 
 DESCRIPTION = "Search for scripts and their descriptions in 'fd2bec'."
 CLI_ROOT = Path(__file__).resolve().parent
+# Extra script roots, each listed as one folder. They are scanned with ``ast``
+# only (never imported), so fd2bec does not depend on these subpackages.
+EXTRA_CLI_ROOTS = {"thermophase": CLI_ROOT.parent / "thermophase" / "cli"}
+
+
+def script_paths(cli_root: Optional[Path] = None) -> List[Tuple[str, Path]]:
+    """Return ``(folder, path)`` for every candidate script, sorted by path.
+
+    With ``cli_root=None``, scan fd2bec's own CLI folder and every extra root.
+    """
+    roots = [(cli_root or CLI_ROOT, None)]
+    if cli_root is None:
+        roots.extend((root, label) for label, root in EXTRA_CLI_ROOTS.items())
+
+    found = []
+    for root, label in roots:
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*.py")):
+            relative = path.relative_to(root)
+            if path.name == "__init__.py" or "__pycache__" in relative.parts:
+                continue
+            if label is not None:
+                folder = label
+            else:
+                folder = relative.parts[0] if len(relative.parts) > 1 else "root"
+            found.append((folder, path))
+    return found
 
 
 def parse_script(path: Path) -> Optional[ast.Module]:
@@ -70,31 +98,20 @@ def read_description(tree: ast.Module) -> Optional[str]:
     return None
 
 
-def available_folders(cli_root: Path = CLI_ROOT) -> List[str]:
+def available_folders(cli_root: Optional[Path] = None) -> List[str]:
     """Return the CLI groups that contain at least one Python file."""
-    folders = {
-        path.relative_to(cli_root).parts[0]
-        for path in cli_root.rglob("*.py")
-        if len(path.relative_to(cli_root).parts) > 1
-        and path.name != "__init__.py"
-        and "__pycache__" not in path.parts
-    }
+    folders = {folder for folder, _path in script_paths(cli_root) if folder != "root"}
     return sorted(folders, key=str.casefold)
 
 
 def find_scripts(
-    folders: Optional[Iterable[str]] = None, cli_root: Path = CLI_ROOT
+    folders: Optional[Iterable[str]] = None, cli_root: Optional[Path] = None
 ) -> Dict[str, List[Tuple[str, Optional[str]]]]:
     """Find CLI modules with a ``main`` function, grouped by folder."""
     selected = set(folders) if folders else None
     scripts: Dict[str, List[Tuple[str, Optional[str]]]] = {}
 
-    for path in sorted(cli_root.rglob("*.py")):
-        relative = path.relative_to(cli_root)
-        if path.name == "__init__.py" or "__pycache__" in relative.parts:
-            continue
-
-        folder = relative.parts[0] if len(relative.parts) > 1 else "root"
+    for folder, path in script_paths(cli_root):
         if selected is not None and folder not in selected:
             continue
 
@@ -144,7 +161,8 @@ def prepare_parser(description: Optional[str] = None) -> argparse.ArgumentParser
 @cli(prepare_parser=prepare_parser, description=DESCRIPTION)
 def main(args: argparse.Namespace) -> int:
     scripts = find_scripts(args.folders)
-    print(f"\n\tLooking for scripts in '{CLI_ROOT}'\n")
+    roots = [CLI_ROOT, *(root for root in EXTRA_CLI_ROOTS.values() if root.is_dir())]
+    print("\n\tLooking for scripts in " + ", ".join(f"'{root}'" for root in roots) + "\n")
     print_scripts(
         scripts,
         show_folders=args.show_folders,

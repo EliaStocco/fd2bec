@@ -1,13 +1,13 @@
-# Proposal: splitting fd2bec into core, fd2bec and phasediag
+# Proposal: splitting fd2bec into core, fd2bec and thermophase
 
 Status: proposal, awaiting approval.
 
-**Update (2026-11-23):** phasediag is first incubated as the subpackage
-`fd2bec.phasediag` (branch `phasediag-incubation`) and split out once its API has
+**Update (2026-11-23):** thermophase is first incubated as the subpackage
+`fd2bec.thermophase` (branch `thermophase-incubation`) and split out once its API has
 settled. Phases B–D below (workspace, core package, PyPI release) wait until
 then; phase A (internal cleanup) remains useful but does not block. The
-incubation rules are in `fd2bec/phasediag/README.md` and the import boundary is
-enforced by `tests/phasediag/test_phasediag_import_boundary.py`.
+incubation rules are in `fd2bec/thermophase/README.md` and the import boundary is
+enforced by `tests/thermophase/test_thermophase_import_boundary.py`.
 
 Method: AST import scan of `fd2bec/`, review of the CLI scaffolding, the
 symmetry and tensor code, CI and packaging, and PyPI name lookups
@@ -95,7 +95,7 @@ least two real consumers.
 |---|---|
 | `ATOL`, `SYMPREC`, `Basis` → `core.constants` (fd2bec re-exports them; `BEC_NORM_THRESHOLD`, `ASR_TOL`, `float_format` stay in fd2bec) | Every moved module needs the shared tolerances. |
 | `resources` | Needed by the CLI scaffolding. |
-| `io`: `read`, `write`, `format_atoms`, `read_numeric_data`, `add_extxyz_data`, `write_tensor_extxyz`, `write_structure`, plus **`KEYWORDS`** | The extxyz conventions are shared by fd2bec, phasediag's MD adapter and the i-PI driver output. |
+| `io`: `read`, `write`, `format_atoms`, `read_numeric_data`, `add_extxyz_data`, `write_tensor_extxyz`, `write_structure`, plus **`KEYWORDS`** | The extxyz conventions are shared by fd2bec, thermophase's MD adapter and the i-PI driver output. |
 | `io`: espresso writers, symmetry CIF (pymatgen), BEC/piezo `add_*` helpers → **stay in fd2bec** | Single consumer; the CIF writer would pull in pymatgen. |
 | `geometry` (frac↔cart) | Generic; fd2bec, SCP and MD analysis all need it. |
 | `mathematics`: `wrap`, `find_mapping`, `invert_indices`, `append_one`/`remove_one`, `affine2homogeneous`/`homogeneous2affine` | Generic structure algebra used by the structure and symmetry code. |
@@ -106,8 +106,8 @@ least two real consumers.
 | CLI scaffolding: `cli()` decorator, `RedirectStdout`, argparse types, `git_metadata`, `python_environment`, `read_input_structures`, the help-listing logic | Every package with scripts needs it. The logo and package directory become parameters (today the git metadata is taken from fd2bec's own directory). |
 | Shared parser: a **registry mechanism** plus the generic entries (`input_structure`, `output_structure`, `structure_index`, `symprec`, `data_*`) | Generic. The physics entries (`cartesian_amplitude`, `strain_amplitude`, `response_quantity`, `displacement_target`) stay in fd2bec. |
 | `show`: generic printers (`print_input_arguments`, `print_scripts`, `print_matrix`, `print_cell`, `print_positions`, `print_structure`, frame helpers) | Used by the scaffolding. Tensor, symmetry and BEC printers go wherever their machinery goes. |
-| Symmetry tier 1: point-group utilities from `symmetry.py` (`point_operation_name`, `generated_point_group_order`, generators, Cayley table, character table with pandas made lazy) and **`domain_variants`** | phasediag needs these unconditionally to merge clusters. Cheap: numpy, ase, spglib, scipy. |
-| `settings.mplstyle` → **phasediag, not core** | No code consumer today. Move it to core only when a second package actually plots with it. |
+| Symmetry tier 1: point-group utilities from `symmetry.py` (`point_operation_name`, `generated_point_group_order`, generators, Cayley table, character table with pandas made lazy) and **`domain_variants`** | thermophase needs these unconditionally to merge clusters. Cheap: numpy, ase, spglib, scipy. |
+| `settings.mplstyle` → **thermophase, not core** | No code consumer today. Move it to core only when a second package actually plots with it. |
 
 ### Stays in fd2bec
 
@@ -126,9 +126,9 @@ not in the first release.**
 
 **For moving it to core:**
 
-- phasediag needs projections for its order-parameter diagnostics, and fd2bec
+- thermophase needs projections for its order-parameter diagnostics, and fd2bec
   uses them everywhere, so the "two consumers" rule is met.
-- Making phasediag depend on fd2bec for this inverts the layering. phasediag
+- Making thermophase depend on fd2bec for this inverts the layering. thermophase
   would then pull in fd2bec's CLI, pandas and pymatgen dependencies, which is
   exactly what core is meant to prevent.
 - Future packages will almost certainly want the same machinery.
@@ -149,7 +149,7 @@ not in the first release.**
 - Periodic atom mapping replaced by lattice-index hashing, O(N) per operation.
 - The API reviewed while core is still 0.x.
 
-**In the meantime:** phasediag's projection diagnostics sit behind its `fd2bec`
+**In the meantime:** thermophase's projection diagnostics sit behind its `fd2bec`
 extra. Domain-variant merging does not wait, because it moves in tier 1.
 
 ---
@@ -165,7 +165,7 @@ fd2bec/                          (repository)
 ├── packages/
 │   ├── <core>/   pyproject.toml  src/<core>/  tests/
 │   ├── fd2bec/   pyproject.toml  src/fd2bec/  tests/   (git mv of today's tree)
-│   └── <phasediag>/ pyproject.toml src/<phasediag>/ tests/
+│   └── <thermophase>/ pyproject.toml src/<thermophase>/ tests/
 ├── tools/initialize.{sh,py}     # generalized: generates each package's pyproject.toml + scripts
 ├── docs/  examples/  notebooks/
 └── .github/workflows/{ci.yml, release.yml, mace-polar.yml}
@@ -176,14 +176,14 @@ fd2bec/                          (repository)
   - `[tool.uv.sources] <core> = { workspace = true }`
   - extras: `phonons = ["phonopy…", "symfc…"]`, plus `mace-polar` without the
     git URL
-- **Per-package pyproject (phasediag):** depends on `<core>` and `xarray`;
+- **Per-package pyproject (thermophase):** depends on `<core>` and `xarray`;
   extra `fd2bec = ["fd2bec>=…,<…"]`.
 - **Generated pyproject:** `AGENTS.md` says `pyproject.toml` is generated by
   `tools/initialize.sh` and read-only. The proposal is to generalize the
   generator (one template per package) rather than hand-edit any pyproject.
   **This needs approval, because it changes that workflow.**
 - **Versioning:** a static version in each template. Release tags are
-  `core-v0.1.0`, `fd2bec-v0.1.0`, `<phasediag>-v0.1.0`, and the release job
+  `core-v0.1.0`, `fd2bec-v0.1.0`, `<thermophase>-v0.1.0`, and the release job
   checks that the tag matches the pyproject version.
   - Core stays 0.x until the tier-2 API settles. In 0.x the minor version is
     the breaking one, so consumers pin `>=0.1,<0.2`.
@@ -284,7 +284,7 @@ part of fd2bec's own API.
 Tensor, AtomicStructure, symmetrize and symmetry modes move to core, using the
 same shim pattern.
 
-### Phase F: phasediag skeleton
+### Phase F: thermophase skeleton
 
 - The xarray data model with dimensions `(T, E, field_direction, branch)`.
 - Boundaries are kept as separate typed objects or variables: free-energy
@@ -301,16 +301,16 @@ Shims are removed at fd2bec's next major version.
 
 1. **Core name.** These were not registered on PyPI on 2026-11-23:
    `crystalcore`, `ferrocore`, `polarcore`, `fd2bec-core`. Avoid
-   `fd2bec-core`, because phasediag and later packages would depend on a
+   `fd2bec-core`, because thermophase and later packages would depend on a
    package named after fd2bec. Reserve the chosen name early. PyPI can also
    refuse names it considers too similar to existing ones.
-2. **phasemap name.** It is taken (see Key findings). Decided: **`phasediag`**
-   (not registered on PyPI on 2026-11-23). `phasediagram` is taken;
-   `phase-diagram`/`phase_diagram` were avoided because they differ from it
-   only by a separator. Reserve `phasediag` on PyPI early.
+2. **phasemap name.** It is taken (see Key findings). Decided: **`thermophase`**,
+   with the tagline "A Python package to reconstruct thermodynamic phase
+   diagrams" (not registered on PyPI on 2026-11-23). It replaces the interim
+   name `phasediag`. Reserve `thermophase` on PyPI early.
 3. **Python 3.9 reached end of life in October 2025.** Recent xarray, numpy
    and scipy releases require 3.10 or later; the exact cut-offs are not yet
-   checked. Suggest `requires-python` per package: phasediag at 3.10 or later,
+   checked. Suggest `requires-python` per package: thermophase at 3.10 or later,
    core and fd2bec at 3.9 for now. The 3.9-syntax rule in `AGENTS.md` can stay
    as it is.
 4. **First fd2bec version on PyPI.** It is 0.0.0 now. Should the first release

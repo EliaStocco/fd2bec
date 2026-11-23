@@ -1,8 +1,14 @@
-"""Enforce the import boundary between fd2bec and the incubating phasediag.
+"""Enforce the import boundaries of the incubating ``fd2bec.thermophase``.
 
-``fd2bec.phasediag`` will become a separate distribution. To keep that split
+``fd2bec.thermophase`` will become a separate distribution. To keep that split
 cheap, it may use only the fd2bec modules listed below (the future-core
 candidates), and nothing else in fd2bec may depend on it.
+
+Inside thermophase, method-specific producers (``md``, ``clustering``, future
+``scp``/``literature``) write the common phase-diagram dataset, and the
+method-agnostic consumers (``analysis``, ``plotting``) read only that dataset.
+Consumers therefore never import producers, and producers never import the
+general plotting code (apart from the shared style helpers).
 """
 
 import ast
@@ -11,7 +17,7 @@ from pathlib import Path
 from typing import Iterator, Set, Tuple
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2] / "fd2bec"
-PHASEDIAG_ROOT = PACKAGE_ROOT / "phasediag"
+THERMOPHASE_ROOT = PACKAGE_ROOT / "thermophase"
 
 # Adding a module here means it must move to the core package at split time.
 ALLOWED_FD2BEC_MODULES = {
@@ -24,7 +30,14 @@ ALLOWED_FD2BEC_MODULES = {
     "fd2bec.domain_variants",
     "fd2bec.atomic",
     "fd2bec.tensor",
+    "fd2bec.cli",  # CLI scaffolding: @cli decorator, argparse helpers
+    "fd2bec.cli.parser",  # shared argument registry
 }
+
+PRODUCER_PACKAGES = ("md", "clustering", "scp", "literature")
+CONSUMER_PACKAGES = ("analysis", "plotting")
+# The only plotting module a producer may use for its own diagnostic figures.
+PRODUCER_ALLOWED_PLOTTING = {"fd2bec.thermophase.plotting.style"}
 
 
 def _module_name(path: Path) -> str:
@@ -71,35 +84,74 @@ def _python_files(root: Path) -> Iterator[Path]:
 
 
 def _is_allowed(name: str) -> bool:
-    if name == "fd2bec.phasediag" or name.startswith("fd2bec.phasediag."):
+    if name == "fd2bec.thermophase" or name.startswith("fd2bec.thermophase."):
         return True
     return name in ALLOWED_FD2BEC_MODULES
 
 
-def test_phasediag_imports_only_allowed_fd2bec_modules():
+def test_thermophase_imports_only_allowed_fd2bec_modules():
     violations: Set[str] = set()
-    for path in _python_files(PHASEDIAG_ROOT):
+    for path in _python_files(THERMOPHASE_ROOT):
         for line, name in _imported_modules(path):
             if (name == "fd2bec" or name.startswith("fd2bec.")) and not _is_allowed(name):
                 violations.add(f"{path.relative_to(PACKAGE_ROOT.parent)}:{line} imports {name}")
     assert not violations, (
-        "fd2bec.phasediag imports fd2bec modules outside ALLOWED_FD2BEC_MODULES:\n"
+        "fd2bec.thermophase imports fd2bec modules outside ALLOWED_FD2BEC_MODULES:\n"
         + "\n".join(sorted(violations))
     )
 
 
-def test_fd2bec_does_not_import_phasediag():
+def test_fd2bec_does_not_import_thermophase():
     violations: Set[str] = set()
     for path in _python_files(PACKAGE_ROOT):
-        if PHASEDIAG_ROOT in path.parents:
+        if THERMOPHASE_ROOT in path.parents:
             continue
         for line, name in _imported_modules(path):
-            if name == "fd2bec.phasediag" or name.startswith("fd2bec.phasediag."):
+            if name == "fd2bec.thermophase" or name.startswith("fd2bec.thermophase."):
                 violations.add(f"{path.relative_to(PACKAGE_ROOT.parent)}:{line} imports {name}")
-    assert not violations, "fd2bec must not depend on fd2bec.phasediag:\n" + "\n".join(
+    assert not violations, "fd2bec must not depend on fd2bec.thermophase:\n" + "\n".join(
         sorted(violations)
     )
 
 
-def test_phasediag_is_importable():
-    importlib.import_module("fd2bec.phasediag")
+def test_thermophase_is_importable():
+    importlib.import_module("fd2bec.thermophase")
+
+
+def _within(name: str, package: str) -> bool:
+    return name == package or name.startswith(package + ".")
+
+
+def _layer_violations(sources, forbidden, allowed=frozenset()):
+    violations: Set[str] = set()
+    for source in sources:
+        root = THERMOPHASE_ROOT / source
+        if not root.is_dir():
+            continue
+        for path in _python_files(root):
+            for line, name in _imported_modules(path):
+                if name in allowed:
+                    continue
+                for target in forbidden:
+                    if _within(name, f"fd2bec.thermophase.{target}"):
+                        violations.add(
+                            f"{path.relative_to(PACKAGE_ROOT.parent)}:{line} imports {name}"
+                        )
+    return sorted(violations)
+
+
+def test_consumers_do_not_import_producers():
+    violations = _layer_violations(CONSUMER_PACKAGES, PRODUCER_PACKAGES)
+    assert not violations, (
+        "analysis/plotting must read only the phase-diagram dataset, never a producer:\n"
+        + "\n".join(violations)
+    )
+
+
+def test_producers_do_not_import_general_plotting():
+    violations = _layer_violations(
+        PRODUCER_PACKAGES, ("plotting",), allowed=PRODUCER_ALLOWED_PLOTTING
+    )
+    assert not violations, (
+        "producers may use only plotting.style for their diagnostics:\n" + "\n".join(violations)
+    )
