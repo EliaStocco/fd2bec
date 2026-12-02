@@ -44,7 +44,8 @@ def prepare_args(descr: str) -> argparse.ArgumentParser:
 def main(args: argparse.Namespace):
     summary = json.loads((args.run / "clustering_summary.json").read_text(encoding="utf-8"))
     settings = settings_from(ClusteringSettings, summary["settings"], "clustering")
-    assignments = pd.read_csv(args.run / "assignments.csv", dtype={"field_direction": str})
+    assignments = pd.read_csv(args.run / "assignments.csv", dtype={"field_direction": str},
+                              float_precision="round_trip")
     snapshots = read_snapshot_tables(args.input)
     features = snapshot_features(snapshots, settings)
     conditions = condition_columns(snapshots)

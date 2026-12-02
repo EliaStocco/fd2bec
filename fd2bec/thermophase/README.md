@@ -16,6 +16,26 @@ will then move into a separate core package. See `PORTING_PLAN.md` in this
 folder for the design and the port of the existing MD/clustering workflow, and
 `RESTRUCTURING_PROPOSAL.md` at the repository root for the packaging plan.
 
+## Commands
+
+| Command | Role |
+|---|---|
+| `thermophase_cluster_train` | producer: HDBSCAN on MD snapshot features (train or reuse a model) |
+| `thermophase_cluster_to_dataset` | producer: cluster assignments → phase fractions dataset |
+| `thermophase_cluster_plot_diagnostics` | producer diagnostics: features, clusters, pair plots |
+| `thermophase_md_observables` | producer: per-condition MD averages (P, lattice, strain, dielectric tensor) |
+| `thermophase_md_fit_correlations` | producer: correlation-function fits, correlation-length dataset |
+| `thermophase_md_average_lattice_extxyz` | producer: structures with condition-mean cells |
+| `thermophase_merge`, `thermophase_validate` | dataset tools |
+| `thermophase_boundaries` | consumer: label-based boundaries |
+| `thermophase_plot_phase_diagram` | consumer: phase maps, boundaries from several methods |
+| `thermophase_plot_observable` | consumer: maps of any observable |
+| `thermophase_plot_response` | consumer: dielectric and piezoelectric field derivatives |
+| `thermophase_plot_uncertainty`, `thermophase_propose_conditions` | consumer: uncertainty, active learning |
+
+The file format is specified in `FORMAT.md`; the port and its validation are
+documented in `PORTING_PLAN.md`.
+
 ## Why incubate instead of splitting now
 
 The phase boundaries, the data model and which fd2bec helpers thermophase really

@@ -53,7 +53,8 @@ def _mapping(value):
 def main(args: argparse.Namespace):
     mapping = _mapping(args.cluster_to_phase)
     print(f"Reading {args.assignments} ... ", end="")
-    assignments = pd.read_csv(args.assignments, dtype={"field_direction": str, "branch": str})
+    assignments = pd.read_csv(args.assignments, dtype={"field_direction": str, "branch": str},
+                              float_precision="round_trip")
     print(f"done ({len(assignments):,} labelled snapshots)")
     inputs = [args.assignments] + ([args.summary] if args.summary is not None else [])
     data = assignments_to_dataset(

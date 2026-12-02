@@ -74,6 +74,10 @@ OBSERVABLE_PREFIX = "obs_"
 FRACTION_SUM_TOLERANCE = 1e-6
 #: Tolerance on the norm and the direction of the field unit vector.
 VECTOR_TOLERANCE = 1e-6
+#: Decimals of temperature (K) and field (MV/m) used to match conditions when
+#: merging datasets made by different producers (last-bit float differences
+#: from different parsers or unit conversions must not split a condition).
+MERGE_DECIMALS = 8
 
 STANDARD_COLUMN_INFO: Dict[str, Dict[str, Any]] = {
     "temperature": {"units": TEMPERATURE_UNITS, "description": "temperature"},
@@ -675,6 +679,9 @@ def merge(datasets: Sequence[PhaseDiagramData], *, method: Optional[str] = None)
 
     The condition sets must be identical, at most one dataset may carry
     phase information, and no other column may appear in two datasets.
+    Conditions are matched on temperature and field rounded to
+    :data:`MERGE_DECIMALS` decimals; the merged dataset keeps the exact values
+    of the first dataset.
     """
     datasets = list(datasets)
     if not datasets:
@@ -686,7 +693,16 @@ def merge(datasets: Sequence[PhaseDiagramData], *, method: Optional[str] = None)
     key = list(KEY_COLUMNS)
 
     def keyed(data: PhaseDiagramData) -> pd.DataFrame:
-        return data.table.set_index(key).sort_index()
+        table = data.table.copy()
+        for name in ("temperature", "field"):
+            table[f"_{name}_key"] = table[name].round(MERGE_DECIMALS)
+        table["_direction_key"] = table["field_direction"]
+        table["_branch_key"] = table["branch"]
+        rounded = ["_temperature_key", "_field_key", "_direction_key", "_branch_key"]
+        if table.duplicated(rounded).any():
+            raise DatasetError([f"conditions of {data.method!r} collide after rounding to "
+                                f"{MERGE_DECIMALS} decimals"])
+        return table.set_index(rounded).sort_index()
 
     merged = keyed(datasets[0])
     columns = dict(datasets[0].columns)
@@ -694,6 +710,7 @@ def merge(datasets: Sequence[PhaseDiagramData], *, method: Optional[str] = None)
         right = keyed(other)
         if not merged.index.equals(right.index):
             raise DatasetError(["the datasets do not describe the same set of conditions"])
+        right = right.drop(columns=list(KEY_COLUMNS))
         shared = [c for c in right.columns if c in merged.columns]
         for name in shared:
             if name not in FIELD_VECTOR_COLUMNS + ("n_samples", "n_effective"):
@@ -707,7 +724,7 @@ def merge(datasets: Sequence[PhaseDiagramData], *, method: Optional[str] = None)
         for name, info in other.columns.items():
             columns.setdefault(name, info)
 
-    table = merged.reset_index()
+    table = merged.reset_index(drop=True)
     phases = with_phases[0].phases if with_phases else []
     meta = {
         "schema": schema_id(),

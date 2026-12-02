@@ -285,3 +285,17 @@ def test_direction_labels_are_three_miller_indices(label, expected):
         assert vector is None
     else:
         np.testing.assert_allclose(vector, expected)
+
+
+def test_merge_matches_conditions_up_to_last_bit_differences():
+    fractions = toy_dataset(polarization=False)
+    observables = toy_dataset(polarization=True)
+    table = observables.table.drop(columns=[c for c in observables.table if c.startswith("fraction_")]
+                                   + ["n_samples"])
+    table["field"] = table["field"] * (1 + 1e-15)  # e.g. a different parser or unit conversion
+    columns = {k: v for k, v in observables.columns.items() if k.startswith("obs_")}
+    merged = ds.merge([fractions, ds.create(table, method="obs", columns=columns)])
+    assert list(merged.table.columns[:4]) == list(ds.KEY_COLUMNS)
+    assert len(merged.table) == len(fractions.table)
+    assert set(merged.table["field"]) == set(fractions.table["field"])  # exact values of the first
+    assert "polarization" in merged.observables() and merged.has_fractions

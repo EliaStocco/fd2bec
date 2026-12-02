@@ -568,6 +568,16 @@ before the port, plus the new tests.
 10. `thermophase_workflow`, `thermophase_validate`, `thermophase_convert`,
     converted example configs in `examples/thermophase/`, documentation of the
     format (`fd2bec/thermophase/FORMAT.md`), final acceptance run.
+    **Status: done, with two deliberate changes.** `thermophase_validate` and
+    `FORMAT.md` are in place. Orchestration is the bash script
+    `~/Documents/PIEZO/phase-diagram-thermophase/run.sh` (requested by the
+    author) instead of a Python `thermophase_workflow`, so no config
+    converter was needed; `thermophase_convert` (netCDF) stays deferred (§12).
+    `dataset.merge` matches conditions on temperature and field rounded to 8
+    decimals (as the original merged its tables), because producers parse the
+    same fields along different routes (e.g. `0.9600000000000002 × 10` vs a
+    rounded table value); method-internal CSVs are read back with exact
+    (`round_trip`) float parsing.
 
 ## 10. Improvements after the faithful port
 
