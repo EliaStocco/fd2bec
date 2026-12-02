@@ -558,6 +558,13 @@ before the port, plus the new tests.
    original's drawn arrays and colour ranges.
 9. `md/structures.py` + `thermophase_md_average_lattice_extxyz`;
    `clustering/diagnostics.py` + `thermophase_cluster_plot_diagnostics`.
+   **Status: done.** All 468 original average-lattice structures are
+   reproduced (same names, identical cells, positions to 1e-8 Å using one of
+   them as template, since the original template no longer exists). The
+   EXTXYZ info stores `field_direction` as the integer (as before) plus
+   `field_direction_label = "[011]"`, bracketed because EXTXYZ readers parse
+   `011` as the integer 11. Diagnostics read the run folder of
+   `thermophase_cluster_train` (features from `clustering_summary.json`).
 10. `thermophase_workflow`, `thermophase_validate`, `thermophase_convert`,
     converted example configs in `examples/thermophase/`, documentation of the
     format (`fd2bec/thermophase/FORMAT.md`), final acceptance run.
