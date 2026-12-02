@@ -80,7 +80,24 @@ def add_boundary_arguments(parser: argparse.ArgumentParser) -> None:
         default=default.dominance_tolerance,
         help="keep a boundary where min(f_a, f_b) - max(other f) >= -TOL (default: %(default)s)",
     )
+    group.add_argument(
+        "--boundary-kind",
+        choices=("auto", "label", "free-energy"),
+        default="auto",
+        help="label-based (from fractions) or free-energy crossings; auto uses free energies "
+        "when the dataset has them and no fractions (default: %(default)s)",
+    )
+    group.add_argument(
+        "--metastability",
+        action="store_true",
+        help="also draw where phases stop existing (free-energy data, spinodal type)",
+    )
 
 
 def boundary_settings(args: argparse.Namespace) -> BoundarySettings:
     return BoundarySettings(dominance_tolerance=args.dominance_tolerance)
+
+
+def boundary_kwargs(args: argparse.Namespace) -> dict:
+    """Keyword arguments of :func:`~.analysis.boundaries.extract_boundaries` from the flags."""
+    return {"kind": args.boundary_kind, "metastability": args.metastability}

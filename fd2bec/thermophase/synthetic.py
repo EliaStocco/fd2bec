@@ -161,3 +161,43 @@ def toy_dataset(
             "seed": seed,
         },
     )
+
+
+def toy_scp_results(
+    temperatures: Sequence[float] = tuple(np.arange(80.0, 461.0, 20.0)),
+    fields: Sequence[float] = (0.0, 2.5, 5.0, 10.0, 15.0, 20.0),
+    directions: Sequence[str] = TOY_DIRECTIONS,
+    *,
+    phases: Sequence[str] = TOY_PHASES,
+    transitions: Sequence[Tuple[float, float]] = TOY_TRANSITIONS,
+    metastability_window: float = 3.0,
+    collapse_every: int = 0,
+    failure_every: int = 0,
+) -> pd.DataFrame:
+    """A table in the SCP results format (one row per condition and starting phase).
+
+    Free energies (meV/f.u.) come from :func:`toy_free_energies`. A phase has a
+    converged, stable solution only within ``metastability_window`` meV above
+    the equilibrium free energy (its spinodal lies there); otherwise its run
+    is reported unstable. Every ``collapse_every``-th usable run instead relaxes
+    into the equilibrium phase (``final_phase``), and every
+    ``failure_every``-th run does not converge.
+    """
+    table = toy_conditions(temperatures, fields, directions)
+    energies = toy_free_energies(table["temperature"], table["field"], transitions)
+    lowest = energies.min(axis=1)
+    rows = []
+    counter = 0
+    for i, condition in table.iterrows():
+        equilibrium = phases[int(np.argmin(energies[i]))]
+        for j, phase in enumerate(phases):
+            counter += 1
+            usable = energies[i, j] - lowest[i] <= metastability_window
+            final, energy = phase, float(energies[i, j])
+            if usable and collapse_every and counter % collapse_every == 0:
+                final, energy = equilibrium, float(lowest[i])
+            converged = not (failure_every and counter % failure_every == 0)
+            rows.append({**condition.to_dict(), "phase": phase, "final_phase": final,
+                         "free_energy": energy if converged else np.nan,
+                         "converged": converged, "stable": bool(usable)})
+    return pd.DataFrame(rows)

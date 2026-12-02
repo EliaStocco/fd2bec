@@ -24,7 +24,14 @@ def phase_map(data: PhaseDiagramData, settings: GridSettings = GridSettings()) -
     As in the original filled phase map, a mirrored grid with symmetric field
     limits is averaged with its reflection before normalization.
     """
-    grid = interpolate_fractions(data, settings, symmetrize_mirror=True)
+    from .boundaries import uses_free_energies
+
+    if uses_free_energies(data):
+        from .free_energy import free_energy_phase_grid
+
+        grid = free_energy_phase_grid(data, settings)  # lowest interpolated free energy
+    else:
+        grid = interpolate_fractions(data, settings, symmetrize_mirror=True)
     dominant, confidence = grid.dominant()
     return PhaseMap(grid, dominant, confidence)
 

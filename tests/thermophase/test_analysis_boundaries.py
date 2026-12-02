@@ -71,10 +71,13 @@ def test_mirrored_contour_pieces_are_not_joined():
 
 @pytest.mark.parametrize("kind", ["labels", "free_energy"])
 def test_boundaries_are_method_agnostic(kind):
-    """Labels and free energies (no fractions stored) give identical boundaries."""
+    """Labels and free energies (no fractions stored) give identical label-based boundaries.
+
+    (By default free-energy datasets give free-energy crossings: test_scp.py.)
+    """
     settings = GridSettings(grid_size=80)
     reference = extract_boundaries(toy_dataset(kind="labels"), settings).table
-    other = extract_boundaries(toy_dataset(kind=kind), settings).table
+    other = extract_boundaries(toy_dataset(kind=kind), settings, kind="label").table
     np.testing.assert_allclose(
         other[["temperature", "field"]].to_numpy(), reference[["temperature", "field"]].to_numpy()
     )

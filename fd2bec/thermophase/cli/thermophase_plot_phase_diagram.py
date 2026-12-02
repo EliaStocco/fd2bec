@@ -17,7 +17,7 @@ from fd2bec.thermophase.plotting.maps import BoundaryLayer, MapStyle, phase_diag
 
 description = (
     "Plot the dominant-phase map of a phase-diagram dataset (one panel per field "
-    "direction) with label-based boundaries and, optionally, boundary datasets from "
+    "direction) with boundaries (label-based or free-energy crossings) and, optionally, boundary datasets from "
     "other methods overlaid for comparison."
 )
 
@@ -44,7 +44,7 @@ def prepare_args(descr: str) -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-computed-boundaries",
         action="store_true",
-        help="do not extract and draw label-based boundaries from the input dataset",
+        help="do not extract and draw boundaries from the input dataset",
     )
     parser.add_argument(
         "--boundaries-only", action="store_true", help="draw boundaries without the coloured map"
@@ -78,7 +78,7 @@ def main(args: argparse.Namespace):
     layers = []
     if not args.no_computed_boundaries:
         computed = extract_boundaries(
-            data, grid_settings, arguments.boundary_settings(args), source_path=args.input
+            data, grid_settings, arguments.boundary_settings(args), source_path=args.input, **arguments.boundary_kwargs(args)
         )
         layers.append(BoundaryLayer(computed, label=labels.pop(0) if labels else None))
     for stem in args.boundaries:

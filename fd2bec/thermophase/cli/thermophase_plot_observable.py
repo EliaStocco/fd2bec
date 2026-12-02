@@ -81,7 +81,7 @@ def main(args: argparse.Namespace):
     layers = []
     if not args.no_computed_boundaries and data.has_phase_information:
         layers.append(BoundaryLayer(extract_boundaries(
-            data, boundary_grid, arguments.boundary_settings(args), source_path=args.input)))
+            data, boundary_grid, arguments.boundary_settings(args), source_path=args.input, **arguments.boundary_kwargs(args))))
     for stem in args.boundaries:
         layers.append(BoundaryLayer(ds.read_boundaries(stem)))
 

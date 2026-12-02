@@ -8,11 +8,12 @@ integer (``1``, ``11``, ``111``) that stands for ``001``, ``011``, ``111``.
 """
 
 import csv
-import re
 from pathlib import Path
 from typing import Iterable, List, Sequence, Union
 
 import pandas as pd
+
+from ..dataset import direction_label  # noqa: F401  (re-exported)
 
 PathLike = Union[str, Path]
 
@@ -69,22 +70,6 @@ def read_snapshot_tables(paths: Sequence[PathLike]) -> pd.DataFrame:
     combined = pd.concat([frame.loc[:, columns] for frame in frames], ignore_index=True)
     combined.attrs["input_csvs"] = [str(path) for path in paths]
     return combined
-
-
-def direction_label(value) -> str:
-    """Return a three-index label: ``1 → "001"``, ``11 → "011"``, ``"111" → "111"``.
-
-    The original tables store the direction as an integer, which drops leading
-    zeros; up to three digits are zero-padded back.
-    """
-    text = str(value).strip()
-    if re.fullmatch(r"\d+\.0", text):  # integers read back as floats
-        text = text[:-2]
-    if re.fullmatch(r"\d{1,3}", text):
-        return text.zfill(3)
-    if re.fullmatch(r"(-?\d){3}", text):
-        return text
-    raise ValueError(f"Cannot interpret field direction {value!r} as three Miller indices.")
 
 
 def condition_columns(

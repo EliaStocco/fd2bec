@@ -63,8 +63,8 @@ The port has two stages, in this order:
                 observables      ├──►  phase-diagram dataset ──►  analysis/  grids, boundaries,
  clustering/  snapshot features  │     (CSV + JSON pair,            uncertainty, proposals,
               → phase fractions ─┘      §4, validated)              field-derivative responses
- scp/         (future) free           ▲                                   │
-              energies, fractions ────┤                                   ▼
+ scp/         free energies           ▲                                   │
+              per phase ──────────────┤                                   ▼
  literature/  (future) digitized      │                           boundary dataset (§4.3)
               boundaries/labels ──────┘                                   │
                                                                           ▼
@@ -624,11 +624,11 @@ faithful-port output before making it a default.
   into the library; never import notebooks.
 - `data/`, `results/`, `outputs/`, `active_learning/`, `error.txt`,
   `.ipynb_checkpoints/`.
-- **SCP and literature producers.** Only their *format compatibility* is in
-  scope now, through the synthetic datasets of §8.
-- Free-energy-crossing, hysteresis and spinodal boundary extraction. Their
-  `boundary_type` values and input variables are reserved in the schema now,
-  so adding them later needs no format change.
+- **Literature producer.** Only its *format compatibility* is in scope now,
+  through the synthetic datasets of §8. (The SCP producer, free-energy
+  crossings and metastability limits were added afterwards: see `SCP.md`.)
+- Hysteresis boundary extraction. Its `boundary_type` value is reserved in the
+  schema, so adding it later needs no format change.
 
 ## 12. Open decisions (edit before starting)
 
