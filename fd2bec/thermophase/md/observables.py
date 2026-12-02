@@ -22,7 +22,13 @@ import pandas as pd
 
 from .. import dataset as ds
 from .io import FIELD_TO_MV_PER_M, condition_columns
-from .lattice import CELL_ANGLE_COLUMNS, CELL_LENGTH_COLUMNS, add_lattice_invariants
+from .lattice import (
+    CELL_ANGLE_COLUMNS,
+    CELL_LENGTH_COLUMNS,
+    add_lattice_invariants,
+    hencky_strain,
+    metric_from_cell,
+)
 from .polarization import WITH_OXN_COLUMNS, WITHOUT_OXN_COLUMNS, polarization
 
 ELEMENTARY_CHARGE = 1.602176634e-19  # C
@@ -34,6 +40,23 @@ BOLTZMANN_CONSTANT = 1.380649e-23  # J/K
 CONVENTIONS = {"without_oxn": WITHOUT_OXN_COLUMNS, "with_oxn": WITH_OXN_COLUMNS}
 TENSOR_COMPONENTS = ("xx", "yy", "zz", "xy", "xz", "yz")
 _TENSOR_INDEX = {"xx": (0, 0), "yy": (1, 1), "zz": (2, 2), "xy": (0, 1), "xz": (0, 2), "yz": (1, 2)}
+#: Strain components in the 1–2–3 lattice basis (tensor, not engineering, shears).
+STRAIN_COMPONENTS = ("11", "22", "33", "23", "13", "12")
+_STRAIN_INDEX = {"11": (0, 0), "22": (1, 1), "33": (2, 2), "23": (1, 2), "13": (0, 2), "12": (0, 1)}
+
+
+def strain_reference(snapshots: pd.DataFrame, field: np.ndarray):
+    """Mean metric of all snapshots at the highest temperature and zero field.
+
+    Returns ``(metric, temperature, n_snapshots)``. This is the original
+    workflow's reference for the piezoelectric strain response.
+    """
+    temperature = pd.to_numeric(snapshots["temperature"], errors="raise").to_numpy(float)
+    reference_temperature = float(np.max(temperature))
+    rows = (temperature == reference_temperature) & np.isclose(field, 0.0)
+    if not rows.any():
+        raise ValueError("No highest-temperature, zero-field snapshots for the strain reference.")
+    return metric_from_cell(snapshots.loc[rows]).mean(axis=0), reference_temperature, int(rows.sum())
 
 
 def dielectric_tensor(polarization_e_per_a2: np.ndarray, volume_a3: np.ndarray,
@@ -64,6 +87,9 @@ def observable_declarations() -> Dict[str, Dict]:
                                    "description": "mean isochoric Hencky distortion"},
         "obs_lattice_anisotropy": {"units": "1",
                                    "description": "mean of max(a,b,c)/min(a,b,c) - 1"},
+        "obs_strain": {"units": "1", "components": list(STRAIN_COMPONENTS), "symmetric": True,
+                       "description": "mean Hencky strain relative to the reference metric "
+                                      "(tensor shears, 1-2-3 lattice basis)"},
     }
     for convention in CONVENTIONS:
         label = convention.replace("_", " ")
@@ -97,6 +123,11 @@ def condition_observables(
     volume = snapshots["cell_volume"].to_numpy(float)
     if np.any(~np.isfinite(volume)) or np.any(volume <= 0):
         raise ValueError("cell_volume must be finite and strictly positive.")
+    reference_metric, reference_temperature, reference_count = strain_reference(
+        snapshots, conditions["field"].to_numpy(float))
+    strain = hencky_strain(metric_from_cell(snapshots), reference_metric)
+    for component, (i, j) in _STRAIN_INDEX.items():
+        frame[f"strain_{component}"] = strain[:, i, j]
     for convention, columns in CONVENTIONS.items():
         if not set(columns).issubset(snapshots.columns):
             continue
@@ -117,6 +148,8 @@ def condition_observables(
             row[f"obs_lattice_angle_{name}"] = part[name].mean()
         row["obs_lattice_distortion"] = part["lattice_distortion"].mean()
         row["obs_lattice_anisotropy"] = part["lattice_anisotropy"].mean()
+        for component in STRAIN_COMPONENTS:
+            row[f"obs_strain_{component}"] = part[f"strain_{component}"].mean()
         for convention in CONVENTIONS:
             if f"norm_{convention}" not in part:
                 continue
@@ -133,6 +166,12 @@ def condition_observables(
     table = pd.DataFrame(rows)
     declared = {name: info for name, info in observable_declarations().items()
                 if any(column.startswith(name) for column in table.columns)}
+    declared["obs_strain"]["reference"] = {
+        "rule": "mean metric of all snapshots at the highest temperature and zero field",
+        "temperature": reference_temperature,
+        "field": 0.0,
+        "n_snapshots": reference_count,
+    }
     return ds.create(
         table,
         method="md-observables",

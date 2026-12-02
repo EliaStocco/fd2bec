@@ -530,6 +530,11 @@ before the port, plus the new tests.
    identical after sorting conditions (field, temperature) before Delaunay,
    as for the boundaries. Remaining pixel differences are labels/layout.
 6. `analysis/response.py` + `thermophase_plot_response`.
+   **Status: done.** `--response differential-dielectric | strain |
+   strain-field-aligned | strain-components`; the MD producer adds the mean
+   Hencky strain `obs_strain` (reference recorded in its column metadata).
+   Sampled values at all 360 conditions match the original CSVs to ≤5e-14
+   relative (χ, six strain derivatives, field-aligned invariants, d_iJ).
 7. `analysis/uncertainty.py`, `analysis/proposals.py` + their commands.
 8. `md/correlation.py`, `md/diagnostics.py` + `thermophase_md_fit_correlations`.
 9. `md/structures.py` + `thermophase_md_average_lattice_extxyz`;
@@ -565,7 +570,15 @@ faithful-port output before making it a default.
 7. **Domain alignment before fluctuation estimates:** check that ε from
    cov(P) aligns symmetry-equivalent domains, as the differential-χ script
    already does.
-8. **Dipole branch:** verify upstream that dipoles come from unwrapped
+8. **Edge bias of field derivatives:** the responses smooth with σ_E = 2.5
+   MV/m before differentiating, and `gaussian_filter(mode="nearest")` pads
+   the grid edges with constant values; the kernel (4σ = 10 MV/m) spans half
+   of a 0–20 MV/m map, so dP/dE and dε/dE are biased low near both field
+   edges (≈0.8 % even at the centre for a linear test field), and below
+   E = 0 the unmirrored maps are filled with constant values. Options: pad by
+   linear extrapolation, mirror odd quantities with a sign change, or
+   differentiate a local polynomial fit.
+9. **Dipole branch:** verify upstream that dipoles come from unwrapped
    positions on one branch. The supercell quantum, about 6·10⁻⁴ e/Å², is
    about 10 times smaller than the typical |P|.
 

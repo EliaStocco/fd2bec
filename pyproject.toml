@@ -163,6 +163,7 @@ thermophase_md_observables = "fd2bec.thermophase.cli.thermophase_md_observables:
 thermophase_merge = "fd2bec.thermophase.cli.thermophase_merge:main"
 thermophase_plot_observable = "fd2bec.thermophase.cli.thermophase_plot_observable:main"
 thermophase_plot_phase_diagram = "fd2bec.thermophase.cli.thermophase_plot_phase_diagram:main"
+thermophase_plot_response = "fd2bec.thermophase.cli.thermophase_plot_response:main"
 
 [tool.pylint.main]
 # Analyse import fallback blocks. This can be used to support both Python 2 and 3
