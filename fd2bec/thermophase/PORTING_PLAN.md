@@ -519,6 +519,16 @@ before the port, plus the new tests.
    `load_model` also reads the original `hdbscan_bundle.joblib` files.
 5. `md/observables.py` + `thermophase_md_observables`, `thermophase_merge`,
    `plotting/observables.py`, `thermophase_plot_observable`.
+   **Status: done.** One command covers all nine original observable
+   figures: `--render smooth` (|P|, lattice maps), `phase-aware` (dielectric,
+   one Gouraud triangulation per dominant phase), `direction-families` and
+   `monoclinic-families`; `--field-aligned` maps n·ε·n, the transverse
+   eigenvalues and |ε|_F. Checked against the original scripts on the full
+   iteration-0 data: dielectric tensors and projections to 1e-15 relative;
+   drawn arrays of |P|, lattice and direction maps identical to rounding
+   (families identical at every grid point); phase-aware triangulations
+   identical after sorting conditions (field, temperature) before Delaunay,
+   as for the boundaries. Remaining pixel differences are labels/layout.
 6. `analysis/response.py` + `thermophase_plot_response`.
 7. `analysis/uncertainty.py`, `analysis/proposals.py` + their commands.
 8. `md/correlation.py`, `md/diagnostics.py` + `thermophase_md_fit_correlations`.

@@ -18,6 +18,20 @@ PHASE_COLOURS: Dict[str, str] = {
     phase_vocabulary.UNASSIGNED: "#B0B0B0",
 }
 
+#: Colours of polarization-direction families (original direction maps).
+FAMILY_COLOURS: Dict[str, tuple] = {
+    "[001]": (1.0, 0.0, 0.0),
+    "[011]": (0.0, 0.6, 0.0),
+    "[111]": (0.0, 0.0, 1.0),
+    "M_A": (1.0, 0.5, 0.0),
+    "M_B": (0.58, 0.2, 0.7),
+    "M_C": (0.55, 0.27, 0.07),
+}
+FAMILY_LABELS: Dict[str, str] = {
+    "[001]": "[001]", "[011]": "[011]", "[111]": "[111]",
+    "M_A": "$M_A$", "M_B": "$M_B$", "M_C": "$M_C$",
+}
+
 #: Line style per boundary type, so different kinds of boundary never look alike.
 BOUNDARY_STYLES: Dict[str, Dict[str, object]] = {
     "label_based": {"linestyle": "-"},
