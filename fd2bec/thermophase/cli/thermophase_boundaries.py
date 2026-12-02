@@ -1,4 +1,4 @@
-"""Extract label-based phase boundaries from a phase-diagram dataset."""
+"""Extract phase boundaries from a phase-diagram dataset."""
 
 # Tested by pytest: tests/thermophase/test_thermophase_cli.py
 
@@ -11,9 +11,10 @@ from fd2bec.thermophase import dataset as ds
 from fd2bec.thermophase.analysis.boundaries import extract_boundaries
 
 description = (
-    "Extract label-based phase boundaries (zero contours of pairwise phase-fraction "
-    "differences where both phases dominate) from any phase-diagram dataset, and "
-    "write them as <stem>.boundaries.csv + <stem>.boundaries.meta.json."
+    "Extract phase boundaries from any phase-diagram dataset: label-based (zero contours "
+    "of pairwise phase-fraction differences where both phases dominate) or, for "
+    "free-energy datasets, free-energy crossings and optionally metastability limits. "
+    "Writes <stem>.boundaries.csv + <stem>.boundaries.meta.json."
 )
 
 
