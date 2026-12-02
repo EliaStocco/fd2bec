@@ -6,8 +6,6 @@ import argparse
 import json
 from pathlib import Path
 
-import pandas as pd
-
 from fd2bec.cli import cli
 from fd2bec.thermophase.clustering.diagnostics import (
     cluster_scatter_figure,
@@ -17,8 +15,12 @@ from fd2bec.thermophase.clustering.diagnostics import (
     training_figure,
 )
 from fd2bec.thermophase.clustering.hdbscan_model import ClusteringSettings, snapshot_features
-from fd2bec.thermophase.clustering.to_dataset import DEFAULT_CLUSTER_TO_PHASE, parse_cluster_to_phase
+from fd2bec.thermophase.clustering.to_dataset import (
+    DEFAULT_CLUSTER_TO_PHASE,
+    parse_cluster_to_phase,
+)
 from fd2bec.thermophase.config import settings_from
+from fd2bec.thermophase.dataset import read_table
 from fd2bec.thermophase.md.io import condition_columns, read_snapshot_tables
 from fd2bec.thermophase.plotting.style import save_figure
 
@@ -44,8 +46,7 @@ def prepare_args(descr: str) -> argparse.ArgumentParser:
 def main(args: argparse.Namespace):
     summary = json.loads((args.run / "clustering_summary.json").read_text(encoding="utf-8"))
     settings = settings_from(ClusteringSettings, summary["settings"], "clustering")
-    assignments = pd.read_csv(args.run / "assignments.csv", dtype={"field_direction": str},
-                              float_precision="round_trip")
+    assignments = read_table(args.run / "assignments.csv", ("field_direction", "branch"))
     snapshots = read_snapshot_tables(args.input)
     features = snapshot_features(snapshots, settings)
     conditions = condition_columns(snapshots)

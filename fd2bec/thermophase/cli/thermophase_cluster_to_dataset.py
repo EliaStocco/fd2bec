@@ -6,8 +6,6 @@ import argparse
 import json
 from pathlib import Path
 
-import pandas as pd
-
 from fd2bec.cli import cli
 from fd2bec.thermophase import dataset as ds
 from fd2bec.thermophase.clustering.to_dataset import (
@@ -53,8 +51,7 @@ def _mapping(value):
 def main(args: argparse.Namespace):
     mapping = _mapping(args.cluster_to_phase)
     print(f"Reading {args.assignments} ... ", end="")
-    assignments = pd.read_csv(args.assignments, dtype={"field_direction": str, "branch": str},
-                              float_precision="round_trip")
+    assignments = ds.read_table(args.assignments, ("field_direction", "branch"))
     print(f"done ({len(assignments):,} labelled snapshots)")
     inputs = [args.assignments] + ([args.summary] if args.summary is not None else [])
     data = assignments_to_dataset(

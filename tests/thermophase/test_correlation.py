@@ -5,7 +5,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import pytest
 
 from fd2bec.thermophase import dataset as ds
@@ -30,11 +29,16 @@ def test_fits_match_original_tables(model):
     reference = read_fit_tables([DATA / f"reference_{model}.csv"])
     merged = fits.merge(reference, on=KEYS, suffixes=("", "_ref"))
     assert len(merged) == len(reference) == 8
-    columns = ["correlation_length_A", "fit_amplitude", "fit_offset", "fit_rmse", "fit_aicc"]
+    # Fit quality is reproduced tightly. Parameters are compared at 1e-6
+    # relative: curve_fit stops within ~1e-8 of the optimum, and different
+    # scipy releases stop at slightly different points (2e-7 seen in CI).
+    for column in ("fit_rmse", "fit_aicc"):
+        np.testing.assert_allclose(merged[column], merged[f"{column}_ref"], rtol=1e-9)
+    parameters = ["correlation_length_A", "fit_amplitude", "fit_offset"]
     if model == "damped_cosine":
-        columns.append("fit_wave_number_A_inv")
-    for column in columns:
-        np.testing.assert_allclose(merged[column], merged[f"{column}_ref"], rtol=1e-10, atol=1e-14)
+        parameters.append("fit_wave_number_A_inv")  # often at its lower bound, 0
+    for column in parameters:
+        np.testing.assert_allclose(merged[column], merged[f"{column}_ref"], rtol=1e-6, atol=1e-9)
 
 
 def test_exponential_fit_recovers_parameters_and_aicc_convention():

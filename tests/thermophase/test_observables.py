@@ -12,8 +12,8 @@ from fd2bec.thermophase import dataset as ds
 from fd2bec.thermophase.analysis.grids import GridSettings
 from fd2bec.thermophase.analysis.observables import (
     direction_family_grid,
-    field_aligned_tensor,
     family_distances,
+    field_aligned_tensor,
     observable_rows,
 )
 from fd2bec.thermophase.md.io import read_snapshot_tables

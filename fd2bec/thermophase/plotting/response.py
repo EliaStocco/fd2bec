@@ -1,7 +1,7 @@
 """Figures of field-derivative responses (grids from :mod:`..analysis.response`)."""
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Optional, Sequence, Tuple
 
 import numpy as np
 from matplotlib.colors import LogNorm, Normalize

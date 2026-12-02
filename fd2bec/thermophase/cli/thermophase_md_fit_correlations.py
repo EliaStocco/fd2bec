@@ -5,8 +5,6 @@
 import argparse
 from pathlib import Path
 
-import pandas as pd
-
 from fd2bec.cli import cli
 from fd2bec.thermophase import dataset as ds
 from fd2bec.thermophase.md.correlation import (
@@ -93,7 +91,11 @@ def main(args: argparse.Namespace):
     if args.plot_scaled or args.plot_predictions:
         if not files:
             raise SystemExit("Diagnostic plots need the raw curves (--raw).")
-        from fd2bec.thermophase.md.diagnostics import predictions_figure, raw_curves, scaled_curves_figure
+        from fd2bec.thermophase.md.diagnostics import (
+            predictions_figure,
+            raw_curves,
+            scaled_curves_figure,
+        )
         from fd2bec.thermophase.plotting.style import save_figure
 
         curves = raw_curves(files)

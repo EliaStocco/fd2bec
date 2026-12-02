@@ -196,10 +196,11 @@ jobs:
         run: |
           start=$(date +%s)
 
-          if ! pytest -q -x tests/thermophase; then
+          # No -x: report every failing test, not only the first.
+          if ! pytest -q tests/thermophase; then
             end=$(date +%s)
             echo "❌ Failed in tests/thermophase ($((end-start))s)"
-            pytest -vv --ff --nf -x tests/thermophase
+            pytest -vv --ff --nf tests/thermophase
             exit 1
           fi
 

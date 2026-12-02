@@ -100,7 +100,8 @@ def broken(mutate):
         (lambda d: d.meta.__setitem__("phases", ["cubic", "tetragonal", "amorphous"]), "Unknown phase"),
         (lambda d: d.meta.__setitem__("schema", "phase-diagram-dataset/2"), "major version 2"),
         (lambda d: d.table.__setitem__("extra", 1.0), "not declared"),
-        (lambda d: d.table.drop(columns="obs_polarization_y", inplace=True), "missing from the CSV"),
+        (lambda d: setattr(d, "table", d.table.drop(columns="obs_polarization_y")),
+         "missing from the CSV"),
         (
             lambda d: d.meta["columns"]["obs_polarization"].__setitem__("components", ["x", "y"]),
             "obs_polarization_z' is not declared",
@@ -111,7 +112,7 @@ def broken(mutate):
          d.table.__setitem__("field", [0.0, 0.0, 0.0]) or
          d.table.__setitem__("field_direction", ["001"] * 3), "repeated condition"),
         (lambda d: d.table.__setitem__("field_vector_z", [0.5, 0.5, 0.5]), "unit vectors"),
-        (lambda d: d.table.drop(columns="n_samples", inplace=True) or
+        (lambda d: setattr(d, "table", d.table.drop(columns="n_samples")) or
          d.meta["columns"].pop("n_samples"), "'n_samples' is required"),
         (lambda d: d.meta["columns"]["temperature"].__setitem__("units", "C"), "units 'K'"),
         (lambda d: d.meta.pop("provenance"), "'provenance'"),

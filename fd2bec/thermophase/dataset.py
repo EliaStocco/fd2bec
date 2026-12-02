@@ -178,18 +178,44 @@ def _stem(path_or_stem: PathLike, suffixes: Sequence[str]) -> Path:
     return Path(text)
 
 
+_INTEGER = re.compile(r"[+-]?\d+")
+
+
+def _parse_column(values: pd.Series) -> pd.Series:
+    """Convert a column of CSV text exactly: integers, else Python floats, else text.
+
+    Python's ``float()`` is correctly rounded, so every float written with
+    ``repr`` reads back bit for bit, independently of the pandas version.
+    Empty fields become missing values.
+    """
+    present = values[values != ""]
+    if present.empty:
+        return pd.Series(np.nan, index=values.index, dtype=float)
+    if len(present) == len(values) and all(_INTEGER.fullmatch(v) for v in present):
+        return values.astype(np.int64)
+    try:
+        return values.map(lambda v: float(v) if v != "" else np.nan).astype(float)
+    except ValueError:
+        return values.where(values != "", np.nan)
+
+
+def read_table(path: PathLike, string_columns: Iterable[str] = ()) -> pd.DataFrame:
+    """Read a CSV written by this package, with exact float values.
+
+    ``string_columns`` stay text (e.g. ``field_direction``: ``001`` must not
+    become 1); every other column is parsed by :func:`_parse_column`.
+    """
+    raw = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8")
+    keep = set(string_columns)
+    table = pd.DataFrame(index=raw.index)
+    for name in raw.columns:
+        column = raw[name]
+        table[name] = column.where(column != "", np.nan) if name in keep else _parse_column(column)
+    return table
+
+
 def _read_csv(path: Path, string_columns: Iterable[str]) -> pd.DataFrame:
-    with open(path, newline="", encoding="utf-8") as handle:
-        header = next(csv.reader(handle), [])
-    dtypes = {name: str for name in string_columns if name in header}
-    return pd.read_csv(
-        path,
-        dtype=dtypes,
-        keep_default_na=False,
-        na_values=[""],
-        float_precision="round_trip",
-        encoding="utf-8",
-    )
+    return read_table(path, string_columns)
 
 
 def _write_csv(path: Path, table: pd.DataFrame) -> None:
@@ -689,8 +715,6 @@ def merge(datasets: Sequence[PhaseDiagramData], *, method: Optional[str] = None)
     with_phases = [d for d in datasets if d.has_phase_information]
     if len(with_phases) > 1:
         raise DatasetError(["more than one dataset carries phase information"])
-
-    key = list(KEY_COLUMNS)
 
     def keyed(data: PhaseDiagramData) -> pd.DataFrame:
         table = data.table.copy()

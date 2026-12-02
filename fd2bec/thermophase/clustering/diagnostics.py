@@ -5,7 +5,7 @@ dataset); producers may use only :mod:`..plotting.style`.
 """
 
 from itertools import combinations
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import List, Mapping, Sequence, Tuple
 
 import numpy as np
 import pandas as pd

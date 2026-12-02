@@ -10,8 +10,8 @@ import pytest
 
 from fd2bec.thermophase import dataset as ds
 from fd2bec.thermophase.analysis.response import (
-    ELEMENTARY_CHARGE,
     ANGSTROM_SQUARED,
+    ELEMENTARY_CHARGE,
     VACUUM_PERMITTIVITY,
     ResponseGrid,
     ResponseSettings,
