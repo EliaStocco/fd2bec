@@ -157,6 +157,8 @@ tensor_symmetries = "fd2bec.cli.symmetry.tensor_symmetries:main"
 
 # --- thermophase ---
 thermophase_boundaries = "fd2bec.thermophase.cli.thermophase_boundaries:main"
+thermophase_cluster_to_dataset = "fd2bec.thermophase.cli.thermophase_cluster_to_dataset:main"
+thermophase_cluster_train = "fd2bec.thermophase.cli.thermophase_cluster_train:main"
 thermophase_plot_phase_diagram = "fd2bec.thermophase.cli.thermophase_plot_phase_diagram:main"
 
 [tool.pylint.main]

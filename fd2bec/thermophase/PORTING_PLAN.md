@@ -479,6 +479,13 @@ before the port, plus the new tests.
      all pieces of a level, so its figures joined separate pieces of the same
      phase pair (e.g. the E > 0 and mirrored E < 0 branches) with spurious
      straight segments. Boundary coordinates were never saved by the source.
+   - Conditions are passed to `griddata` sorted by field, then temperature
+     (the original's order). On rectangular condition sets the Delaunay
+     triangulation is not unique and Qhull picks cell diagonals by input
+     order, so without this the interpolated fractions (up to 0.08) and the
+     boundaries moved with the CSV row order. With it, the boundary vertices
+     of all nine original panels (3 runs × 3 directions, from the saved
+     assignments) are identical to the original code's.
    - Mirroring E → -E is refused for `heating`/`cooling` data (a guard; the
      source has only equilibrium data, so results are unchanged).
    - One combined legend (phases, conditions, one entry per boundary source)
@@ -489,9 +496,27 @@ before the port, plus the new tests.
      dominant phase); `--save-grid-data` adds `<output>.grid.csv`.
 3. `config.py`, `md/io.py`, `md/lattice.py`, `md/polarization.py`,
    `md/features.py`, with the analytic tests and fixtures.
+   **Status: done.** `md/io.py` reads snapshot tables (first CSV defines the
+   columns), zero-pads `field_direction` (`1 → 001`) and converts
+   `field_intensity × 10 → MV/m` (the factor of every original T–E figure).
+   `config.py` provides the overlay loader and `settings_from` (unknown keys
+   are errors); the conversion of the old overlays comes with step 10.
+   Fixtures: `tests/thermophase/data/` (deterministic subsets; see its README).
 4. `clustering/` + `thermophase_cluster_train` and `thermophase_cluster_to_dataset`.
    Regression: the clustering dataset fed into step 2's commands reproduces
    the original phase-diagram CSVs.
+   **Status: done.** Regression against the original scripts on the
+   fixtures (training on all rows, subsampled training, reuse with
+   `approximate_predict` on iterations 0 + 1): identical labels, membership
+   strengths equal to 1e-16, identical renumbering and per-condition counts.
+   On the full iteration-0 data the port and the original script also agree
+   exactly with the same libraries. The saved October 2026 results differ at
+   one snapshot per run (of 8,000 / 42,000 / 46,800) because they were made
+   with hdbscan 0.8.42, scikit-learn 1.6.1 and numpy 1.26 (now 0.8.44, 1.7.2,
+   2.2): borderline HDBSCAN assignments depend on library versions, which
+   the model description JSON therefore records.
+   The model is stored as `hdbscan_model.joblib` + `hdbscan_model.json`;
+   `load_model` also reads the original `hdbscan_bundle.joblib` files.
 5. `md/observables.py` + `thermophase_md_observables`, `thermophase_merge`,
    `plotting/observables.py`, `thermophase_plot_observable`.
 6. `analysis/response.py` + `thermophase_plot_response`.

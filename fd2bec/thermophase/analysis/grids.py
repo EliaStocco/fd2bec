@@ -138,10 +138,20 @@ def grid_phases(data: PhaseDiagramData, include_unassigned: bool = True) -> List
 def condition_points(
     data: PhaseDiagramData, mirror_field: bool
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Return ``(points, row_index)``, mirrored to negative field if requested."""
-    temperature = data.table["temperature"].to_numpy(float)
-    field = data.table["field"].to_numpy(float)
-    rows = np.arange(len(data.table))
+    """Return ``(points, row_index)``, mirrored to negative field if requested.
+
+    Points are sorted by field, then temperature, regardless of the row order
+    of the dataset. On a rectangular set of conditions the Delaunay
+    triangulation behind linear interpolation is not unique (each cell can be
+    split along either diagonal) and Qhull's choice depends on the input
+    order, so a fixed order makes the result independent of how a CSV is
+    sorted. This order is the one of the original workflow.
+    """
+    rows = np.lexsort(
+        (data.table["temperature"].to_numpy(float), data.table["field"].to_numpy(float))
+    )
+    temperature = data.table["temperature"].to_numpy(float)[rows]
+    field = data.table["field"].to_numpy(float)[rows]
     if mirror_field:
         temperature = np.concatenate([temperature, temperature])
         field = np.concatenate([field, -field])

@@ -111,3 +111,16 @@ def test_phase_map_and_tables():
     assert len(table) == 900 and table["field_direction"].eq("011").all()
     summary = condition_summary(data)
     assert {"dominant_phase", "dominant_fraction", "fraction_cubic"} <= set(summary.columns)
+
+
+def test_boundaries_do_not_depend_on_row_order():
+    """Delaunay triangulations of rectangular grids are ambiguous; a canonical
+    point order keeps the interpolation independent of the CSV row order."""
+    data = toy_dataset(directions=("011",), seed=4, unassigned=0.05)
+    shuffled = ds.PhaseDiagramData(data.table.sample(frac=1.0, random_state=7).reset_index(drop=True),
+                                   data.meta)
+    settings = GridSettings(grid_size=90)
+    np.testing.assert_array_equal(
+        extract_boundaries(shuffled, settings).table[["temperature", "field"]].to_numpy(),
+        extract_boundaries(data, settings).table[["temperature", "field"]].to_numpy(),
+    )
