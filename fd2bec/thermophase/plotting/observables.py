@@ -48,6 +48,10 @@ class ObservableStyle:
     log: bool = False
     #: "shared" (one colour scale for all rows) or "per_row".
     colour_scale: str = "shared"
+    #: Colour range from these quantiles of the condition values (None: min–max).
+    colour_quantiles: Optional[Tuple[float, float]] = None
+    #: Mark conditions above the colour range with white triangles.
+    mark_clipped: bool = False
     show_conditions: bool = True
     condition_size: float = 12.0
     #: Label each row on the left (multi-row figures).
@@ -72,8 +76,12 @@ def _figure(n_rows: int, n_columns: int, panel_size) -> Tuple[Figure, np.ndarray
     return figure, axes
 
 
-def _norm(values: np.ndarray, log: bool):
+def _norm(values: np.ndarray, log: bool, quantiles=None):
     finite = values[np.isfinite(values)]
+    if quantiles is not None and not log:
+        low, high = np.quantile(finite, quantiles)
+        if np.isfinite(low) and np.isfinite(high) and low < high:
+            return Normalize(vmin=float(low), vmax=float(high))
     if log:
         positive = finite[finite > 0]
         if not len(positive):
@@ -191,6 +199,7 @@ def observable_figure(
     branch: str = "equilibrium",
     labels: Optional[Sequence[str]] = None,
     colorbar_label: Optional[str] = None,
+    title: Optional[str] = None,
     map_style: MapStyle = MapStyle(),
 ) -> Figure:
     """Rows = quantities, columns = field directions."""
@@ -199,10 +208,13 @@ def observable_figure(
     directions = data.field_directions()
     figure, axes = _figure(len(rows), len(directions), obs_style.panel_size)
     labels = list(labels) if labels else [_row_label(name, units) for name, units, _ in rows]
-    shared_norm = _norm(np.concatenate([np.ravel(v) for _, _, v in rows]), obs_style.log)
+    shared_norm = _norm(np.concatenate([np.ravel(v) for _, _, v in rows]), obs_style.log,
+                        obs_style.colour_quantiles)
     images = []
     for r, (name, _units, values) in enumerate(rows):
-        norm = shared_norm if obs_style.colour_scale == "shared" else _norm(values, obs_style.log)
+        norm = (shared_norm if obs_style.colour_scale == "shared"
+                else _norm(values, obs_style.log, obs_style.colour_quantiles))
+        clipped_label = None
         image = None
         for c, direction in enumerate(directions):
             ax = axes[r, c]
@@ -214,6 +226,13 @@ def observable_figure(
                 continue
             draw = draw_smooth if render == "smooth" else draw_phase_aware
             image = draw(ax, series, values[mask], map_grid, norm, obs_style) or image
+            if obs_style.mark_clipped:
+                above = values[mask] > norm.vmax
+                if above.any():
+                    ax.scatter(series.table["temperature"].to_numpy(float)[above],
+                               series.table["field"].to_numpy(float)[above], marker="^", s=38,
+                               facecolor="white", edgecolor="black", linewidth=0.7, zorder=8)
+                    clipped_label = f"> {norm.vmax:.2g}"
             for index, layer in enumerate(boundary_layers):
                 draw_boundaries(ax, layer, field_direction=direction, branch=branch,
                                 map_style=map_style,
@@ -229,6 +248,10 @@ def observable_figure(
                 ax.annotate(labels[r], xy=(0, 0.5), xycoords="axes fraction", xytext=(-48, 0),
                             textcoords="offset points", ha="right", va="center", rotation=90)
         images.append(image)
+        if clipped_label:
+            axes[r, 0].scatter([], [], marker="^", s=38, facecolor="white", edgecolor="black",
+                               linewidth=0.7, label=clipped_label)
+            axes[r, 0].legend(loc="lower right", frameon=True)
         if obs_style.colour_scale == "per_row" and image is not None:
             figure.colorbar(image, ax=list(axes[r, :]), shrink=0.9).set_label(labels[r])
     if obs_style.colour_scale == "shared" and images and images[-1] is not None:
@@ -236,6 +259,8 @@ def observable_figure(
         figure.colorbar(images[-1], ax=list(axes.ravel()), shrink=0.9).set_label(label)
     figure.supxlabel(map_style.xlabel, fontsize=11)
     figure.supylabel(map_style.ylabel, fontsize=11)
+    if title:
+        figure.suptitle(title)
     return figure
 
 

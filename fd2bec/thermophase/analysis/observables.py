@@ -109,7 +109,9 @@ def observable_grid(
 ) -> ObservableGrid:
     """Interpolate one series' condition values; smooth with a plain Gaussian filter."""
     points, rows, temperature, field, (t_grid, e_grid) = _grid(series, settings)
-    grid = interpolate_values(points, np.asarray(values, float)[rows], t_grid, e_grid,
+    mirrored = np.asarray(values, float)[rows]
+    finite = np.isfinite(mirrored)  # missing values (e.g. excluded fits) are skipped
+    grid = interpolate_values(points[finite], mirrored[finite], t_grid, e_grid,
                               settings.interpolation, settings.fill_outside_hull)
     if settings.smooth and settings.smooth_sigma > 0:
         grid = gaussian_filter(grid, sigma=settings.smooth_sigma, mode="nearest")

@@ -546,6 +546,16 @@ before the port, plus the new tests.
    `max_triangle_edge = 0.25` (in plot-range units) sparse condition sets,
    e.g. 30 K × 5 MV/m spacing, mask every triangle and yield no candidates.
 8. `md/correlation.py`, `md/diagnostics.py` + `thermophase_md_fit_correlations`.
+   **Status: done.** Refits of all 936 raw curves reproduce the original
+   exponential and damped-cosine tables (ξ, amplitudes, q, AICc to ~2e-16).
+   Ornstein–Zernike fits came from an external cluster script
+   (`plot_unit_cell_dipole_correlations.py`, not available locally), so
+   their tables are read (`--fit-tables`), not refitted. Correlation lengths
+   above 1000 Å (fit-cap hits) are stored as missing values; map
+   interpolation skips them. Correlation-length maps
+   (`thermophase_plot_observable --map-smooth-sigma 2 --colour-quantiles
+   0.01 0.99 --mark-clipped --no-conditions`) are bit-identical to the
+   original's drawn arrays and colour ranges.
 9. `md/structures.py` + `thermophase_md_average_lattice_extxyz`;
    `clustering/diagnostics.py` + `thermophase_cluster_plot_diagnostics`.
 10. `thermophase_workflow`, `thermophase_validate`, `thermophase_convert`,

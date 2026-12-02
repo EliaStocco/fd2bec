@@ -41,6 +41,10 @@ def prepare_args(descr: str) -> argparse.ArgumentParser:
     parser.add_argument("--render", choices=RENDERS, default="smooth")
     parser.add_argument("--log", action="store_true", help="logarithmic colour scale")
     parser.add_argument("--colour-scale", choices=("shared", "per-row"), default="shared")
+    parser.add_argument("--colour-quantiles", nargs=2, type=float, default=None,
+                        metavar=("LOW", "HIGH"), help="colour range from value quantiles")
+    parser.add_argument("--mark-clipped", action="store_true",
+                        help="mark conditions above the colour range with triangles")
     parser.add_argument("--labels", nargs="+", default=None, help="row/colour-bar labels")
     parser.add_argument("--colorbar-label", default=None,
                         help="label of the shared colour bar (default: the row labels)")
@@ -49,6 +53,7 @@ def prepare_args(descr: str) -> argparse.ArgumentParser:
     parser.add_argument("--map-smooth-sigma", type=float, default=None,
                         help="observable smoothing in grid cells (default: 3, direction maps 5)")
     parser.add_argument("--contour-levels", type=int, default=8)
+    parser.add_argument("--title", default=None, help="figure title")
     parser.add_argument("--no-row-labels", action="store_true",
                         help="do not label rows on the left (colour bars still carry labels)")
     parser.add_argument("--alpha-reference", type=float, default=None,
@@ -99,6 +104,8 @@ def main(args: argparse.Namespace):
         show_conditions=not args.no_conditions,
         alpha_reference=args.alpha_reference,
         row_labels=not args.no_row_labels,
+        colour_quantiles=tuple(args.colour_quantiles) if args.colour_quantiles else None,
+        mark_clipped=args.mark_clipped,
     )
 
     if families:
@@ -115,7 +122,7 @@ def main(args: argparse.Namespace):
         figure = observable_figure(
             data, rows, layers, map_grid, obs_style,
             render=args.render.replace("-", "_"), branch=args.branch, labels=args.labels,
-            colorbar_label=args.colorbar_label)
+            colorbar_label=args.colorbar_label, title=args.title)
     print(f"Saved: {style.save_figure(figure, args.output)}")
     table_path = Path(f"{args.output.with_suffix('')}.plotted.csv")
     condition_table(data, rows).to_csv(table_path, index=False)
