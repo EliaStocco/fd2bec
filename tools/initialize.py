@@ -1,3 +1,4 @@
+import ast
 from collections import defaultdict
 from pathlib import Path
 
@@ -5,11 +6,21 @@ CLI_ROOT = Path("fd2bec/cli")
 COMMAND_NAMES = {Path("fd2bec_help.py"): "fd2bec-help"}
 
 
+def defines_main(path: Path) -> bool:
+    """Return whether a module defines a top-level ``main`` function.
+
+    Helper modules below ``fd2bec/cli`` (e.g. ``parser.py`` and ``tools.py``)
+    have no ``main`` and must not be registered as console scripts.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    return any(isinstance(node, ast.FunctionDef) and node.name == "main" for node in tree.body)
+
+
 def main():
     groups = defaultdict(list)
 
     for py in CLI_ROOT.rglob("*.py"):
-        if py.name == "__init__.py":
+        if py.name == "__init__.py" or not defines_main(py):
             continue
 
         # e.g. quantumsparse/cli/diagonalization/diagonalize.py
