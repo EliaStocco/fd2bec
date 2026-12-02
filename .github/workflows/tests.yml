@@ -4,7 +4,8 @@ on: push
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # ubuntu-latest (26.04) no longer provides Python 3.9; 22.04 still does.
+    runs-on: ubuntu-22.04
 
     strategy:
       fail-fast: false
@@ -25,7 +26,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install pylint
           ./tools/initialize.sh
-          python -m pip install -e ".[dev,docs]"
+          python -m pip install -e ".[dev,docs,thermophase]"
 
       - name: Test force-constant displacements against phonopy
         if: matrix.python-version == '3.11'
@@ -190,3 +191,18 @@ jobs:
 
           end=$(date +%s)
           echo "✅ tests/test_symmetry_molecules.py passed ($((end-start))s)"
+
+      - name: tests/thermophase
+        run: |
+          start=$(date +%s)
+
+          # No -x: report every failing test, not only the first.
+          if ! pytest -q tests/thermophase; then
+            end=$(date +%s)
+            echo "❌ Failed in tests/thermophase ($((end-start))s)"
+            pytest -vv --ff --nf tests/thermophase
+            exit 1
+          fi
+
+          end=$(date +%s)
+          echo "✅ tests/thermophase passed ($((end-start))s)"

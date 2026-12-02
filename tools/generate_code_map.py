@@ -99,11 +99,22 @@ def project_scripts(pyproject: Path) -> dict[str, str]:
     return scripts
 
 
+# Packages whose command-line scripts live outside ``fd2bec/cli``.
+EXTRA_CLI_PACKAGES = ("thermophase",)
+
+
+def cli_roots(package_root: Path) -> list[Path]:
+    """Return every folder that holds command-line scripts."""
+    roots = [package_root / "cli"]
+    roots.extend(package_root / name / "cli" for name in EXTRA_CLI_PACKAGES)
+    return [root for root in roots if root.is_dir()]
+
+
 def cli_modules(package_root: Path) -> list[str]:
-    """Return executable-looking modules below ``fd2bec.cli``."""
-    cli_root = package_root / "cli"
+    """Return executable-looking modules below every CLI folder."""
     return [
         python_module(path, package_root)
+        for cli_root in cli_roots(package_root)
         for path in python_files(cli_root)
         if path.name != "__init__.py"
     ]
@@ -377,7 +388,11 @@ def package_structure_rst(
     inventory = sorted(
         (command, module, modules[module])
         for command, module in scripts.items()
-        if module in modules and module.startswith("fd2bec.cli.")
+        if module in modules
+        and (
+            module.startswith("fd2bec.cli.")
+            or any(module.startswith(f"fd2bec.{name}.cli.") for name in EXTRA_CLI_PACKAGES)
+        )
     )
 
     lines = [
