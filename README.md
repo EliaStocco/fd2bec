@@ -148,6 +148,27 @@ Berry-phase branch handling, and clamped-ion workflow.
 For a simple mathematical explanation of the symmetry reduction used
 throughout the package, see the [symmetry-mode documentation](docs/source/symmetry_modes.rst).
 
+# Space-group generators
+
+`space_group_generators -i structure.extxyz` prints the generators of the
+structure's space group, both in spglib's standardized conventional cell and in
+the fractional basis of the input cell, checking each one against the
+operations that spglib finds for the structure.
+
+The generators of all 230 space groups are hard-coded in
+`fd2bec/space_group_generators_data.py`. They were obtained by decomposing the
+Hall symbol of spglib's default setting with the
+[gemmi](https://gemmi.readthedocs.io) library (MPL-2.0) and validated against
+spglib's symmetry database. gemmi is needed only to regenerate the table:
+
+```bash
+python -m pip install gemmi
+python tools/download_space_group_generators.py
+```
+
+These are the Hall-symbol generators, which can differ from the "Generators
+selected" listed in the International Tables for Crystallography, Vol. A.
+
 # Testing
 
 Install the development dependencies, then run:
@@ -168,3 +189,11 @@ python -m pip install -e ".[dev]"
 ```
 
 For MACE-POLAR development, install `".[dev,mace-polar]"` instead.
+
+# Acknowledgements
+
+The space-group generators in `fd2bec/space_group_generators_data.py` were
+generated with [gemmi](https://gemmi.readthedocs.io) (M. Wojdyr, "GEMMI: A
+library for structural biology", *J. Open Source Softw.* **7**, 4200 (2022)).
+Symmetry analysis throughout the package relies on
+[spglib](https://spglib.readthedocs.io).
