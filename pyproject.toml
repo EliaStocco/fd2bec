@@ -169,6 +169,7 @@ thermophase_plot_phase_diagram = "fd2bec.thermophase.cli.thermophase_plot_phase_
 thermophase_plot_response = "fd2bec.thermophase.cli.thermophase_plot_response:main"
 thermophase_plot_uncertainty = "fd2bec.thermophase.cli.thermophase_plot_uncertainty:main"
 thermophase_propose_conditions = "fd2bec.thermophase.cli.thermophase_propose_conditions:main"
+thermophase_scp_to_dataset = "fd2bec.thermophase.cli.thermophase_scp_to_dataset:main"
 thermophase_validate = "fd2bec.thermophase.cli.thermophase_validate:main"
 
 [tool.pylint.main]

@@ -43,7 +43,7 @@ def main(args: argparse.Namespace):
         data,
         arguments.grid_settings(args),
         arguments.boundary_settings(args),
-        source_path=args.input,
+        source_path=args.input, **arguments.boundary_kwargs(args),
     )
     n_segments = boundaries.table["segment"].nunique() if not boundaries.table.empty else 0
     print(f"done ({n_segments} polylines)")

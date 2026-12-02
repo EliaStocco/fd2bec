@@ -51,7 +51,7 @@ def main(args: argparse.Namespace):
         raise SystemExit("The dataset holds observables only; there is no uncertainty to map.")
     grid = arguments.grid_settings(args)
     layers = [] if args.no_computed_boundaries else [BoundaryLayer(extract_boundaries(
-        data, grid, arguments.boundary_settings(args), source_path=args.input))]
+        data, grid, arguments.boundary_settings(args), source_path=args.input, **arguments.boundary_kwargs(args)))]
     layers += [BoundaryLayer(ds.read_boundaries(stem)) for stem in args.boundaries]
 
     table = uncertainty_table(data)

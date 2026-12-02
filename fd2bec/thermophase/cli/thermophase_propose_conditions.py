@@ -70,7 +70,7 @@ def main(args: argparse.Namespace):
         indent=2, default=list) + "\n", encoding="utf-8")
 
     layers = [] if args.no_computed_boundaries else [BoundaryLayer(extract_boundaries(
-        data, grid, arguments.boundary_settings(args), source_path=args.input))]
+        data, grid, arguments.boundary_settings(args), source_path=args.input, **arguments.boundary_kwargs(args)))]
     layers += [BoundaryLayer(ds.read_boundaries(stem)) for stem in args.boundaries]
     figure = uncertainty_figure(
         result.conditions, f"{settings.column}_smoothed", layers,

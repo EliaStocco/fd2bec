@@ -136,6 +136,22 @@ def direction_vector(label: str) -> Optional[np.ndarray]:
     return None if norm == 0 else vector / norm
 
 
+def direction_label(value) -> str:
+    """Return a three-index label: ``1 → "001"``, ``11 → "011"``, ``"111" → "111"``.
+
+    Simulation tables often store the direction as an integer, which drops
+    leading zeros; up to three digits are zero-padded back.
+    """
+    text = str(value).strip()
+    if re.fullmatch(r"\d+\.0", text):  # integers read back as floats
+        text = text[:-2]
+    if re.fullmatch(r"\d{1,3}", text):
+        return text.zfill(3)
+    if re.fullmatch(r"(-?\d){3}", text):
+        return text
+    raise ValueError(f"Cannot interpret field direction {value!r} as three Miller indices.")
+
+
 def column_bases(name: str, info: Dict[str, Any]) -> List[str]:
     """Return the CSV columns of one declared column (one per component)."""
     components = info.get("components")

@@ -97,6 +97,13 @@ polyline vertex:
 | `phase_a`, `phase_b` | the two phases on either side |
 | `boundary_type` | `label_based`, `free_energy_crossing`, `hysteresis`, `spinodal` or `literature` |
 
+For `spinodal` lines `phase_a` is the phase that stops existing and `phase_b`
+is `unassigned` (no solution of `phase_a` beyond the line).
+
+Datasets with `free_energy_<phase>` columns and no fractions are mapped by the
+lowest interpolated free energy, and their default boundaries are
+`free_energy_crossing` lines (see `SCP.md`).
+
 Segment columns are repeated on every vertex. Boundary types are never merged:
 figures draw each type with its own line style. The sidecar records the
 source dataset (method, stem, SHA-256) and the extraction settings.

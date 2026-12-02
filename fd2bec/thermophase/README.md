@@ -26,15 +26,16 @@ folder for the design and the port of the existing MD/clustering workflow, and
 | `thermophase_md_observables` | producer: per-condition MD averages (P, lattice, strain, dielectric tensor) |
 | `thermophase_md_fit_correlations` | producer: correlation-function fits, correlation-length dataset |
 | `thermophase_md_average_lattice_extxyz` | producer: structures with condition-mean cells |
+| `thermophase_scp_to_dataset` | producer: self-consistent-phonon free energies (see `SCP.md`) |
 | `thermophase_merge`, `thermophase_validate` | dataset tools |
-| `thermophase_boundaries` | consumer: label-based boundaries |
+| `thermophase_boundaries` | consumer: label-based boundaries or free-energy crossings and metastability limits |
 | `thermophase_plot_phase_diagram` | consumer: phase maps, boundaries from several methods |
 | `thermophase_plot_observable` | consumer: maps of any observable |
 | `thermophase_plot_response` | consumer: dielectric and piezoelectric field derivatives |
 | `thermophase_plot_uncertainty`, `thermophase_propose_conditions` | consumer: uncertainty, active learning |
 
 The file format is specified in `FORMAT.md`; the port and its validation are
-documented in `PORTING_PLAN.md`.
+documented in `PORTING_PLAN.md`; the SCP producer in `SCP.md`.
 
 ## Why incubate instead of splitting now
 

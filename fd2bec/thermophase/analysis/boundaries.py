@@ -91,14 +91,35 @@ def pair_boundaries(
     return found
 
 
+def uses_free_energies(data: ds.PhaseDiagramData) -> bool:
+    """Whether phase maps and boundaries should come from free energies."""
+    return data.has_free_energies and not data.has_fractions
+
+
 def extract_boundaries(
     data: ds.PhaseDiagramData,
     grid_settings: GridSettings = GridSettings(),
     settings: BoundarySettings = BoundarySettings(),
     *,
     source_path: Optional[ds.PathLike] = None,
+    kind: str = "auto",
+    metastability: bool = False,
 ) -> ds.BoundaryData:
-    """Extract label-based boundaries for every field direction and branch of ``data``."""
+    """Extract boundaries for every field direction and branch of ``data``.
+
+    ``kind``: ``"label"`` (from phase fractions), ``"free-energy"`` (crossings
+    of per-phase free energies, see :mod:`.free_energy`) or ``"auto"``:
+    free-energy crossings when the dataset has free energies and no
+    fractions, label-based boundaries otherwise. ``metastability`` adds the
+    limits where phases stop existing (free-energy data only).
+    """
+    if kind not in ("auto", "label", "free-energy"):
+        raise ValueError("kind must be 'auto', 'label' or 'free-energy'.")
+    if kind == "free-energy" or (kind == "auto" and uses_free_energies(data)):
+        from .free_energy import free_energy_boundaries
+
+        return free_energy_boundaries(data, grid_settings, tolerance=settings.dominance_tolerance,
+                                      metastability=metastability, source_path=source_path)
     rows: List[dict] = []
     segment = 0
     for direction in data.field_directions():
