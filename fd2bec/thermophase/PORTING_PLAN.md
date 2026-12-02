@@ -536,6 +536,15 @@ before the port, plus the new tests.
    Sampled values at all 360 conditions match the original CSVs to ≤5e-14
    relative (χ, six strain derivatives, field-aligned invariants, d_iJ).
 7. `analysis/uncertainty.py`, `analysis/proposals.py` + their commands.
+   **Status: done.** `thermophase_plot_uncertainty`, `thermophase_propose_conditions`
+   (`--settings` JSON = `ProposalSettings`; `--field-to-mv-per-m 10` also writes
+   `field_intensity` in the simulation's input units, as the original did).
+   On the saved assignments of all three original runs the 48 proposals are
+   identical (T, E, direction, order, tier; scores to 1e-15) and the
+   uncertainties agree to 4e-16. File names use three-index directions
+   (`..._field_direction_001.csv`, not `_1.csv`). Note: with the default
+   `max_triangle_edge = 0.25` (in plot-range units) sparse condition sets,
+   e.g. 30 K × 5 MV/m spacing, mask every triangle and yield no candidates.
 8. `md/correlation.py`, `md/diagnostics.py` + `thermophase_md_fit_correlations`.
 9. `md/structures.py` + `thermophase_md_average_lattice_extxyz`;
    `clustering/diagnostics.py` + `thermophase_cluster_plot_diagnostics`.
