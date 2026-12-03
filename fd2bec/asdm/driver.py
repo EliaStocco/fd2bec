@@ -235,26 +235,44 @@ def registry_evaluator(model: str, setup: Optional[str] = None, overrides: Optio
 
 def batched_mace_evaluator(model: str, device: str = "cuda",
                            field: Optional[Sequence[float]] = None) -> Evaluator:
-    """In-process evaluator for registered i-PI ``BatchedMACE`` models (loaded once).
+    """In-process evaluator for registered i-PI MACE models (loaded once).
 
     Use when the driver runs in the model's own Python environment; the
     registry provides the model file, keyword file and per-atom arrays.
-    With ``field`` (V/Å) it returns the electric enthalpy ``U − μ·E`` and
-    forces ``F_ik + Σ_j Z_ijk E_j`` (Born charges ``Z[i, dipole, position]``
-    from the model, the convention of i-PI's dielectric force field).
+    With ``field`` (V/Å) it returns the electric enthalpy ``U − μ·E`` and its
+    forces. If the i-PI installation provides ``ExtendedMACECalculator``
+    (``ipi.pes.extmace``), the coupling is applied inside the model call with
+    the same (proper) dipole as i-PI simulations, and forces follow by
+    automatic differentiation. Otherwise ``BatchedMACE`` with Born charges is
+    used: ``F_ik + Σ_j Z_ijk E_j`` (``Z[i, dipole, position]``, the convention
+    of i-PI's dielectric force field).
     """
     import json as _json
-
-    from ipi.pes._mace import BatchedMACE
 
     from fd2bec.model_registry import add_per_atom_arrays, load_model
 
     spec = load_model(model)
     kwargs = _json.loads(spec.file_path("mace_kwargs").read_text()) if "mace_kwargs" in spec.files else {}
     vector = None if field is None or not np.any(field) else np.asarray(field, dtype=float)
+    extended = None
     if vector is not None:
-        kwargs.setdefault("instructions", {})["compute_BEC"] = True
-    calculator = BatchedMACE(model_paths=str(spec.file_path("model")), device=device, **kwargs)
+        try:
+            from ipi.pes.extmace import ExtendedMACECalculator as extended
+            from ipi.utils.units import unit_to_internal
+        except ImportError:
+            extended = None
+    if extended is not None:
+        calculator = extended(model_paths=str(spec.file_path("model")), device=device, **kwargs)
+        # Field in atomic units; the calculator converts it back to V/Å.
+        calculator.extras = {"Efield": np.array([unit_to_internal("electric-field", "v/ang", x)
+                                                 for x in vector])}
+    else:
+        from ipi.pes._mace import BatchedMACE
+
+        if vector is not None:
+            kwargs.setdefault("instructions", {})["compute_BEC"] = True
+        calculator = BatchedMACE(model_paths=str(spec.file_path("model")), device=device, **kwargs)
+    born_charges = vector is not None and extended is None
 
     def evaluate(structures: Sequence[Atoms]) -> Tuple[np.ndarray, np.ndarray]:
         structures = [s.copy() for s in structures]
@@ -262,7 +280,7 @@ def batched_mace_evaluator(model: str, device: str = "cuda",
         results = calculator.compute_batched(structures)
         energies = np.array([float(np.asarray(r["energy"]).reshape(-1)[0]) for r in results])
         forces = np.array([np.asarray(r["forces"], float).reshape(-1, 3) for r in results])
-        if vector is not None:
+        if born_charges:
             dipoles = np.array([np.asarray(r["dipole"], float).reshape(3) for r in results])
             charges = np.array([np.asarray(r["BEC"], float).reshape(-1, 3, 3) for r in results])
             energies = energies - dipoles @ vector
