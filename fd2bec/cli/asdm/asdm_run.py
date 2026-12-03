@@ -4,6 +4,7 @@
 # Tested by pytest: tests/test_asdm.py
 
 import argparse
+import dataclasses
 import json
 from pathlib import Path
 
@@ -39,6 +40,10 @@ def prepare_args(descr: str) -> argparse.ArgumentParser:
     parser.add_argument("--min-iterations", type=int, default=6)
     parser.add_argument("--max-iterations", type=int, default=16)
     parser.add_argument("--window", type=int, default=4)
+    parser.add_argument("--first-min-iterations", type=int, default=12,
+                        help="minimum iterations at the first temperature of a chain (finite-difference start)")
+    parser.add_argument("--first-max-iterations", type=int, default=40,
+                        help="maximum iterations at the first temperature of a chain")
     parser.add_argument("--beta", type=float, default=0.5)
     parser.add_argument("--tolerance-mev", type=float, default=0.5,
                         help="standard error of the windowed free energy per cell (meV)")
@@ -94,14 +99,18 @@ def main(args: argparse.Namespace):
             ops = operations(unit, settings.symprec, settings.field)
             print(f"Finite-difference start: {len(ops)} symmetry operations")
             state = driver.State(unit=unit, phi=driver.finite_difference(unit, settings, evaluate, ops))
+            # The harmonic start may be far from self-consistency (soft modes): iterate longer.
+            current = dataclasses.replace(settings, min_iterations=args.first_min_iterations,
+                                          max_iterations=args.first_max_iterations)
         else:
             state.unit = driver.rescale(state.unit, cell)
+            current = settings
 
         def log(line, temperature=temperature):
             log_file.write(line + "\n")
             log_file.flush()
 
-        row = driver.solve_temperature(state, temperature, settings, evaluate, log)
+        row = driver.solve_temperature(state, temperature, current, evaluate, log)
         row.update(phase=args.phase, field=args.field, field_direction=direction, branch="equilibrium",
                    supercell=args.size)
         print(json.dumps(row))
