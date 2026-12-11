@@ -20,6 +20,9 @@ CELL_COMPONENTS = (
 )
 
 MODE_RANK_TOLERANCE = 1e-10
+# Singular values below this fraction of the largest one are numerical noise,
+# e.g. from a reference cell that is symmetric only to ~1e-9 Angstrom.
+MODE_RANK_RELATIVE_TOLERANCE = 1e-6
 
 
 def displacement_directions(displacements: np.ndarray, *, atol: float = ATOL) -> np.ndarray:
@@ -100,13 +103,17 @@ def _rank_increasing_generators(candidates: np.ndarray, design_blocks: np.ndarra
             "(number_of_candidates, response_size, number_of_modes)."
         )
 
+    all_blocks = design_blocks.reshape((-1, design_blocks.shape[-1]))
+    scale = np.linalg.norm(all_blocks, ord=2) if all_blocks.size else 0.0
+    tolerance = max(MODE_RANK_TOLERANCE, MODE_RANK_RELATIVE_TOLERANCE * scale)
+
     covered = np.empty((0, design_blocks.shape[-1]))
     selected = []
     rank = 0
     for candidate, block in zip(candidates, design_blocks):
         block = block.reshape((-1, design_blocks.shape[-1]))
         trial = np.vstack((covered, block))
-        trial_rank = np.linalg.matrix_rank(trial, tol=MODE_RANK_TOLERANCE)
+        trial_rank = np.linalg.matrix_rank(trial, tol=tolerance)
         if trial_rank > rank:
             selected.append(candidate)
             covered = trial

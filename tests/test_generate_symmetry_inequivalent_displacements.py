@@ -351,3 +351,62 @@ def test_cell_displacements_preserve_fractional_positions():
         displaced.cell.array, atoms.cell.array + displacement.reshape((3, 3))
     )
     np.testing.assert_allclose(displaced.info["cell_displacement"], displacement.reshape((3, 3)))
+
+
+# Production PBEsol Amm2 reference: its cell is rotated about x and symmetric
+# only to ~1e-9 Angstrom, so the missing modes give singular values ~1e-10.
+NOISY_ORTHORHOMBIC_CELL = [
+    [3.950775197514, 1.9e-09, 1.902e-09],
+    [-1.9269343e-09, 4.008383458095352, -0.0016011401348341],
+    [-1.9374884e-09, 0.0161564685023514, 4.0083512170601665],
+]
+NOISY_ORTHORHOMBIC_POSITIONS = [
+    [1.97538746, 2.01246988, 2.00360682],
+    [-0.00000014, -0.05335750, -0.05308889],
+    [-0.00000014, 0.06034430, 2.09289823],
+    [-0.00000014, 2.09311228, 0.05110482],
+    [1.97538746, 0.06147280, 0.06123382],
+]
+
+
+def _noisy_orthorhombic():
+    return Atoms(
+        "BaTiO3",
+        cell=NOISY_ORTHORHOMBIC_CELL,
+        positions=NOISY_ORTHORHOMBIC_POSITIONS,
+        pbc=True,
+    )
+
+
+def _relative_rank(matrix, rtol=1e-6):
+    singular_values = np.linalg.svd(matrix, compute_uv=False)
+    return int(np.sum(singular_values > rtol * singular_values[0]))
+
+
+def test_noisy_orthorhombic_bec_selection_is_well_conditioned():
+    """Near-zero singular values must not count as covered symmetry modes."""
+    reference = _noisy_orthorhombic()
+    unit_cell = AtomicStructure.from_ase(reference, symprec=1e-4)
+    tensor = BornCharges(data=np.zeros((len(reference), 3, 3)), cell=unit_cell.cell)
+    _, _, modes = unit_cell.get_symmetry_modes(tensor)
+
+    selected, _ = symmetry_inequivalent_displacements(unit_cell, tensor, component_modes=modes)
+    design = mode_response_design_blocks(selected, tensor, modes).reshape((-1, len(modes)))
+
+    assert unit_cell.space_group == 38
+    assert selected.shape == (19, 15)
+    assert np.any(np.abs(selected[:, 8]) > 0.0)
+    assert _relative_rank(design) == len(modes)
+
+
+def test_noisy_orthorhombic_piezo_selection_is_well_conditioned():
+    reference = _noisy_orthorhombic()
+    unit_cell = AtomicStructure.from_ase(reference, symprec=1e-4)
+    tensor = target_tensor("piezo", len(reference))
+
+    selected, _ = symmetry_inequivalent_displacements(unit_cell, tensor)
+    symmetry_basis = proper_piezoelectric_symmetry_basis(unit_cell)
+    design = _proper_piezoelectric_design(selected, reference.cell.array, symmetry_basis)
+
+    assert symmetry_basis.shape == (27, 5)
+    assert _relative_rank(design) == 5
