@@ -26,7 +26,9 @@ from scipy.interpolate import griddata
 from scipy.ndimage import gaussian_filter, gaussian_filter1d
 
 from ..dataset import FIELD_VECTOR_COLUMNS, PhaseDiagramData
-from .grids import condition_points, interpolate_values, resolve_limits
+from .grids import GridSettings, condition_points, interpolate_values, resolve_limits
+from .phase_map import phase_map
+from .topology import supercritical_endpoints
 
 ELEMENTARY_CHARGE = 1.602176634e-19
 ANGSTROM_SQUARED = 1e-20
@@ -56,6 +58,8 @@ class ResponseGrid:
     temperature: np.ndarray
     field: np.ndarray
     values: np.ndarray  # (n_e, n_t)
+    #: Integer interpolation regime.  A derivative is masked at a regime seam.
+    regime: Optional[np.ndarray] = None
 
     @property
     def extent(self):
@@ -92,9 +96,95 @@ def smoothed_grid(series: PhaseDiagramData, values: np.ndarray, settings: Respon
     return ResponseGrid(temperature, field, gaussian_filter(grid, sigma=sigma, mode="nearest"))
 
 
+def _response_population_grid(points, rows, values, selected, temperature, field, settings):
+    selected = np.asarray(selected, bool)[rows]
+    values = np.asarray(values, float)
+    usable = selected & np.isfinite(values[rows])
+    if usable.sum() < 3:
+        return None
+    t_grid, e_grid = np.meshgrid(temperature, field)
+    try:
+        grid = interpolate_values(points[usable], values[rows][usable], t_grid, e_grid,
+                                  "linear", True)
+    except ValueError:
+        return None
+    sigma = (settings.field_sigma / (field[1] - field[0]),
+             settings.temperature_sigma / (temperature[1] - temperature[0]))
+    return gaussian_filter(grid, sigma=sigma, mode="nearest")
+
+
+def topology_smoothed_grid(
+    series, values, settings, topology, axes=None, supercritical_pairs=(),
+    supercritical_directions=(),
+) -> ResponseGrid:
+    """Response interpolation with separate first-order branches and a merged regime.
+
+    Its grid values follow the same rule as topology-aware observable maps.  A
+    ``regime`` array is attached so :func:`field_derivative` never evaluates a
+    finite difference across a discontinuity.
+    """
+    baseline = smoothed_grid(series, values, settings, axes)
+    if topology is None or not series.has_phase_information:
+        return baseline
+    endpoints = supercritical_endpoints(
+        topology, supercritical_pairs or None, supercritical_directions or None
+    ) if supercritical_pairs else pd.DataFrame()
+    direction, branch = series.field_directions()[0], series.branches()[0]
+    endpoints = endpoints[(endpoints["field_direction"] == direction)
+                          & (endpoints["branch"] == branch)]
+    if endpoints.empty:
+        return baseline
+    temperature, field = baseline.temperature, baseline.field
+    phase_settings = GridSettings(
+        grid_size=len(temperature), mirror_field=False, smooth=False,
+        temperature_limits=(float(temperature[0]), float(temperature[-1])),
+        field_limits=(float(field[0]), float(field[-1])),
+    )
+    pmap = phase_map(series, phase_settings)
+    points, rows = condition_points(series, mirror_field=False)
+    values = np.asarray(values, float)
+    phases_at_conditions = series.fractions().idxmax(axis=1).to_numpy()
+    result = baseline.values.copy()
+    regime = np.zeros_like(result, dtype=int)
+    absolute_field = np.abs(field)[:, None]
+    for pair_number, endpoint in enumerate(endpoints.itertuples(index=False), start=1):
+        pair = (endpoint.phase_a, endpoint.phase_b)
+        if any(phase not in pmap.grid.phases for phase in pair):
+            continue
+        indices = [pmap.grid.phases.index(phase) for phase in pair]
+        low = absolute_field <= endpoint.critical_field
+        high = absolute_field > endpoint.critical_field
+        for phase, index, code in zip(pair, indices, (2 * pair_number - 1, 2 * pair_number)):
+            branch_grid = _response_population_grid(
+                points, rows, values, phases_at_conditions == phase, temperature, field, settings
+            )
+            if branch_grid is not None:
+                target = low & (pmap.dominant == index)
+                result[target] = branch_grid[target]
+                regime[target] = code
+        merged = _response_population_grid(
+            points, rows, values,
+            np.isin(phases_at_conditions, pair)
+            & (np.abs(series.table["field"].to_numpy(float)) >= endpoint.critical_field),
+            temperature, field, settings,
+        )
+        if merged is not None:
+            target = high & ((pmap.dominant == indices[0]) | (pmap.dominant == indices[1]))
+            result[target] = merged[target]
+            regime[target] = 1000 + pair_number
+    return ResponseGrid(temperature, field, result, regime)
+
+
 def field_derivative(grid: ResponseGrid) -> np.ndarray:
     """∂/∂E at fixed temperature (field on axis 0)."""
-    return np.gradient(grid.values, grid.field, axis=0)
+    derivative = np.gradient(grid.values, grid.field, axis=0)
+    if grid.regime is not None:
+        seam = grid.regime[1:] != grid.regime[:-1]
+        invalid = np.zeros_like(derivative, dtype=bool)
+        invalid[:-1] |= seam
+        invalid[1:] |= seam
+        derivative[invalid] = np.nan
+    return derivative
 
 
 def _series_axis(series: PhaseDiagramData) -> np.ndarray:
@@ -122,13 +212,17 @@ def align_with_field(vectors: np.ndarray, axis: np.ndarray) -> np.ndarray:
 
 
 def differential_susceptibility(
-    series: PhaseDiagramData, polarization: np.ndarray, settings: ResponseSettings, axes=None
+    series: PhaseDiagramData, polarization: np.ndarray, settings: ResponseSettings, axes=None,
+    topology=None, supercritical_pairs=(), supercritical_directions=(),
 ) -> Dict[str, ResponseGrid]:
     """``1 + χ_∥/3`` and ``|χ_⊥|`` of one series from ``<P>`` in e/Å²."""
     axis = _series_axis(series)
     first, second = perpendicular_axes(axis)
     aligned = align_with_field(np.asarray(polarization, float), axis)
-    grids = {name: smoothed_grid(series, aligned @ vector, settings, axes)
+    grids = {name: topology_smoothed_grid(
+        series, aligned @ vector, settings, topology, axes, supercritical_pairs,
+        supercritical_directions
+    )
              for name, vector in (("parallel", axis), ("first", first), ("second", second))}
     conversion = (ELEMENTARY_CHARGE / ANGSTROM_SQUARED / 1e6) / VACUUM_PERMITTIVITY
     chi_parallel = np.maximum(field_derivative(grids["parallel"]), 0.0) * conversion
@@ -137,8 +231,9 @@ def differential_susceptibility(
     template = grids["parallel"]
     return {
         "epsilon_trace_over_3": ResponseGrid(template.temperature, template.field,
-                                             1.0 + chi_parallel / 3.0),
-        "chi_perpendicular": ResponseGrid(template.temperature, template.field, chi_perpendicular),
+                                             1.0 + chi_parallel / 3.0, template.regime),
+        "chi_perpendicular": ResponseGrid(template.temperature, template.field, chi_perpendicular,
+                                            template.regime),
     }
 
 
@@ -196,16 +291,20 @@ def field_aligned_strain(data: PhaseDiagramData, observable: str = "strain") -> 
 
 
 def strain_response(series: PhaseDiagramData, values: np.ndarray, settings: ResponseSettings,
-                    axes=None) -> ResponseGrid:
+                    axes=None, topology=None, supercritical_pairs=(),
+                    supercritical_directions=()) -> ResponseGrid:
     """``∂(strain)/∂E`` in pm/V of one series."""
-    grid = smoothed_grid(series, values, settings, axes)
+    grid = topology_smoothed_grid(
+        series, values, settings, topology, axes, supercritical_pairs, supercritical_directions
+    )
     return ResponseGrid(grid.temperature, grid.field,
-                        field_derivative(grid) * PER_MV_PER_M_TO_PM_PER_V)
+                        field_derivative(grid) * PER_MV_PER_M_TO_PM_PER_V, grid.regime)
 
 
 def piezoelectric_components(
     data: PhaseDiagramData, settings: ResponseSettings, observable: str = "strain",
-    branch: str = "equilibrium",
+    branch: str = "equilibrium", topology=None, supercritical_pairs=(),
+    supercritical_directions=(),
 ) -> Dict[str, Dict[str, ResponseGrid]]:
     """Reconstruct ``d_iJ`` (pm/V; J in Voigt order, engineering shears).
 
@@ -229,7 +328,10 @@ def piezoelectric_components(
             series = data.select(field_direction=direction, branch=branch)
             mask = ((data.table["field_direction"] == direction)
                     & (data.table["branch"] == branch)).to_numpy()
-            responses.append(strain_response(series, values[mask, index], settings, axes).values)
+            responses.append(strain_response(
+                series, values[mask, index], settings, axes, topology, supercritical_pairs,
+                supercritical_directions
+            ).values)
         stacked = np.stack(responses)
         if component in ("23", "13", "12"):
             stacked = stacked * 2.0  # tensor → engineering (Voigt) shear strain
