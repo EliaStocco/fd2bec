@@ -105,6 +105,21 @@ class GammaCharacterTable:
     dimensions: Tuple[int, ...]
 
 
+@dataclass(frozen=True)
+class GammaIrrepBases:
+    """Irreducible subspaces of a supplied representation at Gamma.
+
+    basis_vectors[index] has one column for every independent basis function
+    belonging to the irreducible representation in character_table.characters[index].
+    Its rows are coefficients in the user-supplied candidate-function basis.
+    """
+
+    character_table: GammaCharacterTable
+    multiplicities: Tuple[int, ...]
+    projectors: Tuple[np.ndarray, ...]
+    basis_vectors: Tuple[np.ndarray, ...]
+
+
 def _rotation_key(rotation: np.ndarray) -> Tuple[int, ...]:
     return tuple(int(value) for value in rotation.reshape(-1))
 
@@ -751,6 +766,109 @@ def gamma_character_table(rotations: ArrayLike) -> GammaCharacterTable:
         class_representatives=class_representatives,
         characters=character_rows,
         dimensions=dimensions,
+    )
+
+
+def gamma_irrep_bases(
+    rotations: ArrayLike,
+    representation_matrices: ArrayLike,
+    tolerance: float = 1e-8,
+) -> GammaIrrepBases:
+    """Project candidate functions onto their Gamma-point irreducible subspaces.
+
+    Parameters
+    ----------
+    rotations
+        Crystallographic point operations of shape (N, 3, 3). Duplicate
+        operations are allowed when their representation matrices agree.
+    representation_matrices
+        Matrices D(g) of shape (N, M, M) acting on a user-supplied basis of
+        M candidate functions. For example, D(g) can act on (x, y, z), on
+        (xy, yz, zx), or on any finite set of displacement patterns.
+    tolerance
+        Absolute tolerance used to validate the representation and determine
+        the numerical rank of every projected subspace.
+
+    Returns
+    -------
+    GammaIrrepBases
+        Character table, multiplicity of each irreducible representation,
+        its projector, and an orthonormal coefficient basis. A column of
+        basis_vectors[k] is a linear combination of the supplied candidate
+        functions transforming in irreducible representation k.
+
+    Notes
+    -----
+    The routine does not attach conventional Mulliken names such as A1 or
+    T2: those names depend on a point-group convention and coordinate
+    setting. It supplies the invariant subspaces from which such named basis
+    functions can be selected.
+    """
+    input_rotations = np.asarray(rotations)
+    unique_rotations = _unique_rotations(input_rotations)
+    matrices = np.asarray(representation_matrices, dtype=complex)
+    if matrices.ndim != 3 or matrices.shape[0] != len(input_rotations):
+        raise ValueError(
+            "representation_matrices must have shape (N, M, M), with N matching rotations."
+        )
+    if matrices.shape[1] != matrices.shape[2]:
+        raise ValueError("Every representation matrix must be square.")
+
+    by_rotation = {}
+    for rotation, matrix in zip(np.rint(input_rotations).astype(int), matrices):
+        key = _rotation_key(rotation)
+        previous = by_rotation.setdefault(key, matrix)
+        if not np.allclose(previous, matrix, atol=tolerance, rtol=0.0):
+            raise ValueError("Duplicate rotations must have identical representation matrices.")
+    unique_matrices = np.asarray(
+        [by_rotation[_rotation_key(rotation)] for rotation in unique_rotations],
+        dtype=complex,
+    )
+
+    multiplication = cayley_table(unique_rotations)
+    for left in range(len(unique_rotations)):
+        for right in range(len(unique_rotations)):
+            product = unique_matrices[left] @ unique_matrices[right]
+            expected = unique_matrices[multiplication[left, right]]
+            if not np.allclose(product, expected, atol=tolerance, rtol=0.0):
+                raise ValueError("representation_matrices do not form a representation of rotations.")
+
+    identity, inverses = _identity_and_inverses(multiplication)
+    classes = _conjugacy_classes(multiplication, inverses)
+    classes, _ = _sort_and_label_classes(classes, unique_rotations, multiplication, identity)
+    character_table = gamma_character_table(unique_rotations)
+
+    projectors = []
+    basis_vectors = []
+    multiplicities = []
+    order = len(unique_rotations)
+    for characters, dimension in zip(character_table.characters, character_table.dimensions):
+        projector = np.zeros_like(unique_matrices[0], dtype=complex)
+        for character, conjugacy_class in zip(characters, classes):
+            projector += character.conjugate() * np.sum(
+                unique_matrices[list(conjugacy_class)], axis=0
+            )
+        projector *= dimension / order
+        if not np.allclose(projector @ projector, projector, atol=tolerance, rtol=0.0):
+            raise RuntimeError("Irreducible-representation projector is not idempotent.")
+
+        singular_values = np.linalg.svd(projector, compute_uv=False)
+        cutoff = tolerance * max(1.0, float(np.max(singular_values)))
+        rank = int(np.count_nonzero(singular_values > cutoff))
+        if rank % dimension:
+            raise RuntimeError("Projected subspace dimension is not a multiple of the irrep dimension.")
+        multiplicities.append(rank // dimension)
+        left_vectors = np.linalg.svd(projector, full_matrices=False)[0][:, :rank]
+        projector.setflags(write=False)
+        left_vectors.setflags(write=False)
+        projectors.append(projector)
+        basis_vectors.append(left_vectors)
+
+    return GammaIrrepBases(
+        character_table=character_table,
+        multiplicities=tuple(multiplicities),
+        projectors=tuple(projectors),
+        basis_vectors=tuple(basis_vectors),
     )
 
 
