@@ -87,6 +87,23 @@ def test_finite_differences_and_symmetrization_are_exact_for_springs():
     assert np.allclose(phi.sum(axis=(0, 1, 2, 5)), 0.0, atol=1e-10)  # acoustic sum rule
 
 
+def test_fixed_symmetry_relaxation_reaches_symmetric_minimum():
+    target = structure("tetragonal", 0.12)
+    initial = structure("tetragonal", 0.04)
+
+    def evaluate(structures):
+        displacements = [atoms.positions - target.positions for atoms in structures]
+        energies = np.array([0.5 * np.sum(value * value) for value in displacements])
+        return energies, -np.asarray(displacements)
+
+    relaxed, summary = driver.relax_positions(initial, evaluate, operations(initial),
+                                               fmax=1e-5, max_steps=20, max_step=0.04)
+    assert summary["max_force"] <= 1e-5
+    assert summary["energy"] < summary["initial_energy"]
+    assert spacegroup(relaxed).endswith("(99)")
+    np.testing.assert_allclose(relaxed.positions, target.positions, atol=1e-5)
+
+
 @pytest.mark.parametrize("size, pairs, cutoff, iterations", [((2, 2, 2), 2, None, 12), ((4, 4, 4), 1, 5.0, 8)])
 def test_self_consistency_recovers_harmonic_force_constants_and_free_energy(size, pairs, cutoff, iterations):
     unit = structure("tetragonal", 0.0)

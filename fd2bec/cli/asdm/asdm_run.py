@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from ase.io import read
 
 from fd2bec.asdm import driver
 from fd2bec.asdm.phases import PHASES, lookup_cell, phase_structure
@@ -50,6 +51,9 @@ def prepare_args(descr: str) -> argparse.ArgumentParser:
     parser.add_argument("--cutoff", type=float, default=None, help="real-space cutoff (Å)")
     parser.add_argument("--polar-displacement", type=float, default=0.08,
                         help="initial Ti displacement along the polar axis (Å)")
+    parser.add_argument("--initial-structure", type=Path, default=None,
+                        help="ASE-readable unit-cell structure used at the first temperature; "
+                             "its fractional coordinates are retained while the cell comes from --cells")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--in-process", action="store_true",
                         help="load the (i-PI BatchedMACE) model once in this Python process; needs "
@@ -93,7 +97,15 @@ def main(args: argparse.Namespace):
             continue
         cell = lookup_cell(cells, args.phase, temperature)
         if state is None:
-            unit = phase_structure(args.phase, cell, args.polar_displacement)
+            if args.initial_structure is None:
+                unit = phase_structure(args.phase, cell, args.polar_displacement)
+            else:
+                unit = read(args.initial_structure)
+                if isinstance(unit, list):
+                    raise SystemExit("--initial-structure must contain exactly one structure.")
+                if len(unit) != 5:
+                    raise SystemExit("--initial-structure must be the five-atom BaTiO3 unit cell.")
+                unit = driver.rescale(unit, cell)
             from fd2bec.asdm.symmetry import operations
 
             ops = operations(unit, settings.symprec, settings.field)

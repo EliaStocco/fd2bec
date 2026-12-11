@@ -83,6 +83,52 @@ def clean(phi: np.ndarray, ops) -> np.ndarray:
     return core.acoustic_sum_rule(core.hermitian(symmetrize_force_constants(phi, ops)))
 
 
+def relax_positions(unit: Atoms, evaluate: Evaluator, ops, fmax: float = 1e-3,
+                    max_steps: int = 100, max_step: float = 0.04) -> Tuple[Atoms, Dict[str, float]]:
+    """Relax atomic positions at fixed cell while preserving a supplied symmetry group.
+
+    The evaluator supplies energy and forces for a one-structure batch.  At
+    every step the force and the trial positions are projected onto ``ops``;
+    this prevents numerical force noise from lowering the symmetry.  A small
+    backtracking steepest-descent scheme is deliberately used instead of an
+    ASE calculator/optimizer adapter so the routine works with the batched
+    model evaluator used by A-SDM.
+    """
+    if fmax <= 0 or max_steps < 1 or max_step <= 0:
+        raise ValueError("fmax, max_steps and max_step must all be positive.")
+    atoms = unit.copy()
+    atoms.positions = symmetrize_positions(atoms, ops)
+    energy = float(evaluate([atoms])[0][0])
+    initial_energy = energy
+    for step in range(max_steps + 1):
+        _, forces = evaluate([atoms])
+        forces = symmetrize_vectors(np.asarray(forces[0]), ops)
+        maximum_force = float(np.linalg.norm(forces, axis=1).max())
+        if maximum_force <= fmax:
+            return atoms, {"initial_energy": initial_energy, "energy": energy,
+                           "max_force": maximum_force, "steps": float(step)}
+        if step == max_steps:
+            break
+        displacement = forces * min(max_step / maximum_force, 1.0)
+        trial_step = 1.0
+        accepted = False
+        for _ in range(20):
+            trial = atoms.copy()
+            trial.positions += trial_step * displacement
+            trial.positions = symmetrize_positions(trial, ops)
+            trial_energy = float(evaluate([trial])[0][0])
+            if trial_energy <= energy:
+                atoms, energy, accepted = trial, trial_energy, True
+                break
+            trial_step *= 0.5
+        if not accepted:
+            raise RuntimeError("Symmetry-constrained relaxation could not find an energy-lowering step.")
+    raise RuntimeError(
+        "Symmetry-constrained relaxation did not reach fmax={} eV/Angstrom in {} steps "
+        "(last maximum force {:.6g} eV/Angstrom).".format(fmax, max_steps, maximum_force)
+    )
+
+
 def iterate(state: State, temperature: float, settings: Settings, evaluate: Evaluator,
             rng: np.random.Generator, ops) -> Dict:
     """One A-SDM iteration: sample, evaluate, update force constants and centroid."""
