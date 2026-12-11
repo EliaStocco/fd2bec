@@ -227,3 +227,20 @@ def test_cli_end_to_end(tmp_path):
     _run("thermophase_plot_phase_diagram", "-i", tmp_path / "scp", "-o", figure, "--grid-size", 80,
          "--metastability")
     assert figure.stat().st_size > 0
+
+
+def test_phase_present_on_a_single_field_line_is_not_extrapolated():
+    """A phase known only at E = 0 (e.g. cubic polarized by any field) keeps its E = 0 values."""
+    from fd2bec.thermophase.analysis.free_energy import energy_grids
+
+    data = toy_dataset(TEMPERATURES, FIELDS, ("001",), kind="free_energy", polarization=False)
+    table = data.table.copy()
+    table.loc[table["field"] > 0, "free_energy_cubic"] = np.nan
+    data = ds.create(table, method="test", phases=data.phases, free_energy_units="meV/f.u.")
+    temperature, field, grids, _ = energy_grids(data, GridSettings(grid_size=81))
+    zero = data.table[data.table["field"] == 0].set_index("temperature")["free_energy_cubic"]
+    i = int(np.argmin(np.abs(field - 1.0)))
+    finite = np.isfinite(grids["cubic"][i])
+    assert finite.any()
+    expected = np.interp(temperature[finite], zero.index.to_numpy(float), zero.to_numpy(float))
+    assert np.allclose(grids["cubic"][i][finite], expected)
