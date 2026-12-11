@@ -165,6 +165,7 @@ tensor_symmetries = "fd2bec.cli.symmetry.tensor_symmetries:main"
 
 # --- thermophase ---
 thermophase_boundaries = "fd2bec.thermophase.cli.thermophase_boundaries:main"
+thermophase_cluster_possibilistic = "fd2bec.thermophase.cli.thermophase_cluster_possibilistic:main"
 thermophase_cluster_plot_diagnostics = "fd2bec.thermophase.cli.thermophase_cluster_plot_diagnostics:main"
 thermophase_cluster_to_dataset = "fd2bec.thermophase.cli.thermophase_cluster_to_dataset:main"
 thermophase_cluster_train = "fd2bec.thermophase.cli.thermophase_cluster_train:main"
