@@ -2,7 +2,9 @@
 
 Free energies ``G_p(T, E)`` of a series (one field direction and branch) are
 interpolated linearly on the T–E grid, each phase only over the conditions
-where it exists; no smoothing is applied, since the data are deterministic.
+where it exists, as differences from the lowest free energy of each condition
+(that common reference is interpolated over all conditions and added back);
+no smoothing is applied, since the data are deterministic.
 With mirroring, interpolation uses the measured E ≥ 0 conditions and the grid
 is evaluated at |E|: G is even in E but has a cusp at E = 0 in polar phases
 (∂G/∂E = −P changes sign with the domain), which interpolating across E = 0
@@ -41,6 +43,32 @@ class _Axes:
         self.temperature, self.field = temperature, field
 
 
+def _interpolate(points: np.ndarray, values: np.ndarray, t_grid: np.ndarray,
+                 e_grid: np.ndarray) -> np.ndarray:
+    """Linear interpolation of scattered (T, E) values; NaN outside the data.
+
+    Degenerate point sets need care: Delaunay triangulation of collinear points
+    is ill-defined (SciPy may return meaningless values instead of failing).
+    If all points share one field (or one temperature), the values are
+    interpolated along that line and held constant across it; the existence
+    mask then limits how far that extends.
+    """
+    if len(points) == 0:
+        return np.full(t_grid.shape, np.nan)
+    for axis, grid_along in ((1, t_grid), (0, e_grid)):
+        # axis = the coordinate that is constant over all points
+        if np.ptp(points[:, axis]) == 0:
+            along = points[:, 1 - axis]
+            if len(np.unique(along)) < 2:
+                return np.full(t_grid.shape, float(values.mean()) if len(values) else np.nan)
+            order = np.argsort(along)
+            result = np.interp(grid_along, along[order], values[order], left=np.nan, right=np.nan)
+            return result
+    if len(points) < 3 or np.linalg.matrix_rank(points - points.mean(axis=0)) < 2:
+        return np.full(t_grid.shape, np.nan)
+    return griddata(points, values, (t_grid, e_grid), method="linear")
+
+
 def energy_grids(series: ds.PhaseDiagramData, settings: GridSettings):
     """Interpolated free energy of each phase; NaN where a phase has no data nearby."""
     if settings.mirror_field and set(series.branches()) - {"equilibrium"}:
@@ -58,18 +86,20 @@ def energy_grids(series: ds.PhaseDiagramData, settings: GridSettings):
         e_grid = np.abs(e_grid)
     grids: Dict[str, np.ndarray] = {}
     existence: Dict[str, np.ndarray] = {}
-    for phase in phases:
-        values = series.table[ds.FREE_ENERGY_PREFIX + phase].to_numpy(float)[rows]
+    table = np.column_stack([series.table[ds.FREE_ENERGY_PREFIX + p].to_numpy(float)[rows] for p in phases])
+    # Interpolate each phase relative to the lowest free energy of its condition
+    # (a smooth, common reference known everywhere): G varies steeply with T, so
+    # interpolating G itself across the large triangles of a phase that exists
+    # only in part of the plane would be badly biased; the argmin is unaffected.
+    reference_values = np.nanmin(np.where(np.isfinite(table), table, np.nan), axis=1)
+    known = np.isfinite(reference_values)
+    reference = _interpolate(points[known], reference_values[known], t_grid, e_grid)
+    for index, phase in enumerate(phases):
+        values = table[:, index]
         finite = np.isfinite(values)
         existence[phase] = griddata(points, finite.astype(float), (t_grid, e_grid), method="linear")
-        if finite.sum() >= 3:
-            try:
-                grids[phase] = griddata(points[finite], values[finite], (t_grid, e_grid),
-                                        method="linear")
-            except Exception:  # collinear points: not enough to interpolate
-                grids[phase] = np.full(t_grid.shape, np.nan)
-        else:
-            grids[phase] = np.full(t_grid.shape, np.nan)
+        grids[phase] = reference + _interpolate(points[finite], values[finite] - reference_values[finite],
+                                                t_grid, e_grid)
         # Outside its existence region a phase has no free energy.
         grids[phase] = np.where(existence[phase] >= 0.5, grids[phase], np.nan)
     return temperature, field, grids, existence

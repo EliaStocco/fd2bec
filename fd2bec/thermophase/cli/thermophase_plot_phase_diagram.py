@@ -49,6 +49,29 @@ def prepare_args(descr: str) -> argparse.ArgumentParser:
     parser.add_argument(
         "--boundaries-only", action="store_true", help="draw boundaries without the coloured map"
     )
+    parser.add_argument(
+        "--topology-boundaries",
+        type=Path,
+        default=None,
+        metavar="STEM",
+        help=("bootstrap-supported first-order boundaries; phase labels in a pair are merged "
+              "above the supported critical field"),
+    )
+    parser.add_argument(
+        "--supercritical-blend-width",
+        type=float,
+        default=0.5,
+        metavar="MV_PER_M",
+        help="colour-blending half-width around a critical endpoint (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--supercritical-pair", nargs=2, action="append", default=[], metavar=("PHASE_A", "PHASE_B"),
+        help="phase pair to merge above its supported endpoint (repeatable)",
+    )
+    parser.add_argument(
+        "--supercritical-direction", action="append", default=[], metavar="DIRECTION",
+        help="field direction to which supercritical merging applies (repeatable)",
+    )
     parser.add_argument("--branch", default="equilibrium", choices=ds.BRANCHES)
     parser.add_argument("--no-conditions", action="store_true", help="hide condition markers")
     parser.add_argument("--no-legend", action="store_true", help="hide the legends")
@@ -85,12 +108,18 @@ def main(args: argparse.Namespace):
         print(f"Reading boundary dataset {stem} ... ", end="")
         layers.append(BoundaryLayer(ds.read_boundaries(stem), label=labels.pop(0) if labels else None))
         print("done")
+    topology = None
+    if args.topology_boundaries is not None:
+        print(f"Reading topology-supported boundaries {args.topology_boundaries} ... ", end="")
+        topology = ds.read_boundaries(args.topology_boundaries)
+        print("done")
 
     defaults = MapStyle()
     map_style = MapStyle(
         figsize=tuple(args.figsize) if args.figsize else defaults.figsize,
         show_conditions=not args.no_conditions,
         show_legend=not args.no_legend,
+        supercritical_blend_width=args.supercritical_blend_width,
     )
     figure = phase_diagram_figure(
         data,
@@ -99,6 +128,9 @@ def main(args: argparse.Namespace):
         map_style,
         branch=args.branch,
         show_map=not args.boundaries_only,
+        topology=topology,
+        supercritical_pairs=args.supercritical_pair,
+        supercritical_directions=args.supercritical_direction,
     )
     print(f"Saved: {style.save_figure(figure, args.output)}")
 

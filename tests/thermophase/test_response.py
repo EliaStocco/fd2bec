@@ -21,6 +21,7 @@ from fd2bec.thermophase.analysis.response import (
     response_axes,
     widom_ridge,
 )
+from fd2bec.thermophase.analysis.critical import finite_field_dielectric_maximum
 
 DATA = Path(__file__).resolve().parent / "data"
 TEMPERATURES = np.arange(100.0, 301.0, 10.0)
@@ -109,6 +110,26 @@ def test_response_axes_are_shared_by_all_directions():
     data = ds.create(table, method="q", columns={"obs_q": {"units": "1"}})
     t, e = response_axes(data, ResponseSettings(grid_size=11, field_limits=(-0.5, 20.5)))
     assert t[0] == 100.0 and t[-1] == 300.0 and e[0] == -0.5 and e[-1] == 20.5
+
+
+def test_finite_field_dielectric_maximum_reports_aligned_polarization():
+    rows = []
+    for temperature in (100.0, 200.0, 300.0):
+        for field in (0.0, 1.0, 2.0):
+            row = {"temperature": temperature, "field": field, "field_direction": "001",
+                   "branch": "equilibrium"}
+            row.update({f"obs_p_{axis}": value for axis, value in zip("xyz", (0.0, 0.0, -0.01 * field))})
+            response = 10.0 if (temperature, field) == (200.0, 1.0) else 1.0
+            row.update({f"obs_eps_{component}": value for component, value in zip(
+                ("xx", "yy", "zz", "xy", "xz", "yz"), (1.0, 1.0, response, 0.0, 0.0, 0.0))})
+            rows.append(row)
+    data = ds.create(pd.DataFrame(rows), method="peak", columns={
+        "obs_p": {"units": "e/Å^2", "components": list("xyz")},
+        "obs_eps": {"units": "1", "components": ["xx", "yy", "zz", "xy", "xz", "yz"]},
+    })
+    peak = finite_field_dielectric_maximum(data, polarization="p", dielectric="eps")
+    assert peak.temperature == 200.0 and peak.field == 1.0
+    assert peak.dielectric == 10.0 and peak.polarization == 0.01
 
 
 def run(command, *args):

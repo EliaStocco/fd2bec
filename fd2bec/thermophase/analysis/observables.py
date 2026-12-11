@@ -20,6 +20,8 @@ from scipy.ndimage import gaussian_filter
 
 from ..dataset import FIELD_VECTOR_COLUMNS, PhaseDiagramData
 from .grids import GridSettings, condition_points, interpolate_values, resolve_limits
+from .phase_map import phase_map
+from .topology import supercritical_endpoints
 
 TENSOR_INDEX = {"xx": (0, 0), "yy": (1, 1), "zz": (2, 2), "xy": (0, 1), "xz": (0, 2), "yz": (1, 2)}
 FIELD_ALIGNED = ("parallel", "transverse_min", "transverse_max", "frobenius")
@@ -116,6 +118,88 @@ def observable_grid(
     if settings.smooth and settings.smooth_sigma > 0:
         grid = gaussian_filter(grid, sigma=settings.smooth_sigma, mode="nearest")
     return ObservableGrid(temperature, field, grid, points)
+
+
+def _selected_observable_grid(points, rows, values, selected, temperature, field, settings):
+    """Interpolate one selected condition population on precomputed axes."""
+    selected = np.asarray(selected, bool)[rows]
+    finite = selected & np.isfinite(values[rows])
+    if finite.sum() < 3:
+        return None
+    t_grid, e_grid = np.meshgrid(temperature, field)
+    try:
+        result = interpolate_values(points[finite], values[rows][finite], t_grid, e_grid,
+                                    settings.interpolation, settings.fill_outside_hull)
+    except ValueError:
+        return None
+    if settings.smooth and settings.smooth_sigma > 0:
+        result = gaussian_filter(result, sigma=settings.smooth_sigma, mode="nearest")
+    return result
+
+
+def topology_aware_observable_grid(
+    series: PhaseDiagramData,
+    values: np.ndarray,
+    settings: GridSettings,
+    topology,
+    supercritical_pairs=(),
+    supercritical_directions=(),
+) -> ObservableGrid:
+    """Interpolate an observable without smoothing across supported first-order lines.
+
+    Below an evidence-supported endpoint, each member of the boundary pair is
+    interpolated from its own dominant-phase conditions.  Above that endpoint
+    the pair is interpolated as one population.  Thus a jump can remain a jump
+    below ``E_c`` while the same quantity is continuous in the supercritical
+    regime.  Other phases retain the ordinary interpolation.
+
+    ``topology`` must be the trimmed boundary output, never a raw clustering
+    contour.  If it contains no pair for this series this function is exactly
+    equivalent to :func:`observable_grid`.
+    """
+    baseline = observable_grid(series, values, settings)
+    if not series.has_phase_information:
+        return baseline
+    endpoints = supercritical_endpoints(
+        topology, supercritical_pairs or None, supercritical_directions or None
+    ) if supercritical_pairs else pd.DataFrame()
+    direction = series.field_directions()[0]
+    branch = series.branches()[0]
+    endpoints = endpoints[(endpoints["field_direction"] == direction)
+                          & (endpoints["branch"] == branch)]
+    if endpoints.empty:
+        return baseline
+    points, rows, temperature, field, _ = _grid(series, settings)
+    values = np.asarray(values, float)
+    result = baseline.values.copy()
+    condition_phase = dominant_phases(series)
+    pmap = phase_map(series, settings)
+    absolute_field = np.abs(field)[:, None]
+    for endpoint in endpoints.itertuples(index=False):
+        phases = (endpoint.phase_a, endpoint.phase_b)
+        if any(phase not in pmap.grid.phases for phase in phases):
+            continue
+        indices = [pmap.grid.phases.index(phase) for phase in phases]
+        low = absolute_field <= endpoint.critical_field
+        high = absolute_field > endpoint.critical_field
+        for phase, index in zip(phases, indices):
+            branch_grid = _selected_observable_grid(
+                points, rows, values, condition_phase == phase, temperature, field, settings
+            )
+            if branch_grid is not None:
+                target = low & (pmap.dominant == index)
+                result[target] = branch_grid[target]
+        # Use only points known to be beyond the endpoint for the merged regime.
+        merged = _selected_observable_grid(
+            points, rows, values,
+            np.isin(condition_phase, phases)
+            & (np.abs(series.table["field"].to_numpy(float)) >= endpoint.critical_field),
+            temperature, field, settings,
+        )
+        if merged is not None:
+            target = high & ((pmap.dominant == indices[0]) | (pmap.dominant == indices[1]))
+            result[target] = merged[target]
+    return ObservableGrid(temperature, field, result, baseline.points)
 
 
 def smooth_fields(fields: np.ndarray, valid: np.ndarray, sigma: float) -> np.ndarray:

@@ -16,6 +16,7 @@ from matplotlib.patches import Patch
 
 from ..analysis.grids import GridSettings, condition_points
 from ..analysis.phase_map import PhaseMap, phase_map
+from ..analysis.topology import supercritical_endpoints
 from ..dataset import BoundaryData, PhaseDiagramData
 from . import style
 
@@ -38,6 +39,9 @@ class MapStyle:
     label_fontsize: float = 10.0
     boundary_linewidth: float = 1.5
     boundary_alpha: float = 1.0
+    #: Width (MV/m) over which two labels blend into their supercritical colour.
+    #: Zero makes the colour change sharp at the evidence-supported endpoint.
+    supercritical_blend_width: float = 0.5
     show_grid: bool = False
     title: Optional[str] = None
     xlabel: str = style.TEMPERATURE_LABEL
@@ -54,13 +58,58 @@ class BoundaryLayer:
     extra: dict = field(default_factory=dict)
 
 
-def draw_phase_map(ax, pmap: PhaseMap, map_style: MapStyle = MapStyle()) -> None:
-    """Colour = dominant phase, opacity = its fraction; transparent where invalid."""
-    grid = pmap.grid
-    palette = np.array([to_rgb(style.PHASE_COLOURS[p]) for p in grid.phases])
+def _supercritical_rgba(pmap, endpoints, field_direction, branch, blend_width):
+    """Colour two labels alike beyond their supported critical field.
+
+    The dominant-label calculation is intentionally left unchanged: it remains
+    a diagnostic of the structural clustering.  Only the display semantics
+    change, because the two labels are not distinct phases beyond the endpoint.
+    """
+    palette = np.array([to_rgb(style.PHASE_COLOURS[p]) for p in pmap.grid.phases])
     rgba = np.zeros(pmap.dominant.shape + (4,), dtype=float)
     rgba[..., :3] = palette[pmap.dominant]
-    rgba[..., 3] = np.where(grid.valid, np.nan_to_num(pmap.confidence), 0.0)
+    rgba[..., 3] = np.where(pmap.grid.valid, np.nan_to_num(pmap.confidence), 0.0)
+    if endpoints is None or endpoints.empty:
+        return rgba
+    selected = endpoints[(endpoints["field_direction"] == field_direction)
+                         & (endpoints["branch"] == branch)]
+    absolute_field = np.abs(pmap.grid.field)[:, None]
+    for row in selected.itertuples(index=False):
+        if row.phase_a not in pmap.grid.phases or row.phase_b not in pmap.grid.phases:
+            continue
+        first = pmap.grid.phases.index(row.phase_a)
+        second = pmap.grid.phases.index(row.phase_b)
+        which = (pmap.dominant == first) | (pmap.dominant == second)
+        common = 0.5 * (palette[first] + palette[second])
+        width = max(float(blend_width), 0.0)
+        if width == 0:
+            weight = (absolute_field > row.critical_field).astype(float)
+        else:
+            weight = np.clip((absolute_field - row.critical_field + width) / (2.0 * width), 0.0, 1.0)
+        weight = np.where(which, weight, 0.0)[..., None]
+        rgba[..., :3] = rgba[..., :3] * (1.0 - weight) + common * weight
+    return rgba
+
+
+def draw_phase_map(
+    ax,
+    pmap: PhaseMap,
+    map_style: MapStyle = MapStyle(),
+    *,
+    topology_endpoints=None,
+    field_direction: Optional[str] = None,
+    branch: Optional[str] = None,
+) -> None:
+    """Colour = dominant phase, opacity = its fraction; transparent where invalid.
+
+    ``topology_endpoints`` is derived only from bootstrap-supported boundaries.
+    It merges the corresponding colours above their critical field without
+    changing the raw clustering or pretending that a crossover is a boundary.
+    """
+    grid = pmap.grid
+    rgba = _supercritical_rgba(
+        pmap, topology_endpoints, field_direction, branch, map_style.supercritical_blend_width
+    )
     ax.set_facecolor(map_style.background)
     ax.imshow(
         rgba,
@@ -135,6 +184,9 @@ def phase_diagram_figure(
     *,
     branch: str = "equilibrium",
     show_map: bool = True,
+    topology: Optional[BoundaryData] = None,
+    supercritical_pairs=(),
+    supercritical_directions=(),
 ) -> Figure:
     """One panel per field direction: dominant-phase map plus boundary overlays.
 
@@ -146,13 +198,17 @@ def phase_diagram_figure(
         raise ValueError("The dataset has no conditions.")
     figure, axes = _panels(len(directions), map_style)
     phases_present: List[str] = []
+    endpoints = (supercritical_endpoints(
+        topology, supercritical_pairs or None, supercritical_directions or None
+    ) if topology is not None and supercritical_pairs else None)
     for ax, direction in zip(axes, directions):
         series = data.select(field_direction=direction, branch=branch)
         if series.table.empty:
             continue
         if show_map:
             pmap = phase_map(series, grid_settings)
-            draw_phase_map(ax, pmap, map_style)
+            draw_phase_map(ax, pmap, map_style, topology_endpoints=endpoints,
+                           field_direction=direction, branch=branch)
         else:
             ax.set_facecolor("white")
         for index, layer in enumerate(boundary_layers):
@@ -191,11 +247,11 @@ def phase_diagram_figure(
     if map_style.title:
         figure.suptitle(map_style.title)
     if map_style.show_legend:
-        _legends(axes[0], data, phases_present, boundary_layers, map_style, show_map)
+        _legends(axes[0], data, phases_present, boundary_layers, map_style, show_map, endpoints)
     return figure
 
 
-def _legends(ax, data, phases_present, boundary_layers, map_style, show_map) -> None:
+def _legends(ax, data, phases_present, boundary_layers, map_style, show_map, endpoints=None) -> None:
     """One legend: phases on the map, condition markers, then one entry per boundary source."""
     handles = []
     if show_map:
@@ -204,6 +260,18 @@ def _legends(ax, data, phases_present, boundary_layers, map_style, show_map) -> 
             for p in data.phases
             if p in set(phases_present)
         ]
+        if endpoints is not None:
+            seen = set()
+            for endpoint in endpoints.itertuples(index=False):
+                pair = (endpoint.phase_a, endpoint.phase_b)
+                if pair in seen or any(p not in style.PHASE_COLOURS for p in pair):
+                    continue
+                seen.add(pair)
+                colour = 0.5 * (np.asarray(to_rgb(style.PHASE_COLOURS[pair[0]]))
+                                + np.asarray(to_rgb(style.PHASE_COLOURS[pair[1]])))
+                handles.append(Patch(facecolor=colour, edgecolor="none",
+                                     label=(style.phase_label(pair[0]) + "/"
+                                            + style.phase_label(pair[1]) + " supercritical")))
     if map_style.show_conditions:
         handles.append(
             Line2D([], [], color="black", marker="+", linestyle="none", label="conditions")

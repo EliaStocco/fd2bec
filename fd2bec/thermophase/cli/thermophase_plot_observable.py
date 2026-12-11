@@ -25,7 +25,7 @@ description = (
     "polarization-direction families."
 )
 
-RENDERS = ("smooth", "phase-aware", "direction-families", "monoclinic-families")
+RENDERS = ("smooth", "phase-aware", "topology-aware", "direction-families", "monoclinic-families")
 
 
 def prepare_args(descr: str) -> argparse.ArgumentParser:
@@ -39,6 +39,17 @@ def prepare_args(descr: str) -> argparse.ArgumentParser:
     parser.add_argument("--field-aligned", action="store_true",
                         help="map n·T·n, the transverse eigenvalues and |T|_F of a tensor")
     parser.add_argument("--render", choices=RENDERS, default="smooth")
+    parser.add_argument(
+        "--topology-boundaries", type=Path, default=None, metavar="STEM",
+        help=("bootstrap-supported first-order boundaries required by --render topology-aware; "
+              "the paired phases are interpolated separately only below their endpoint"),
+    )
+    parser.add_argument("--supercritical-pair", nargs=2, action="append", default=[],
+                        metavar=("PHASE_A", "PHASE_B"),
+                        help="phase pair to merge above its supported endpoint (repeatable)")
+    parser.add_argument("--supercritical-direction", action="append", default=[],
+                        metavar="DIRECTION",
+                        help="field direction to which supercritical merging applies (repeatable)")
     parser.add_argument("--log", action="store_true", help="logarithmic colour scale")
     parser.add_argument("--colour-scale", choices=("shared", "per-row"), default="shared")
     parser.add_argument("--colour-quantiles", nargs=2, type=float, default=None,
@@ -84,6 +95,7 @@ def main(args: argparse.Namespace):
             data, boundary_grid, arguments.boundary_settings(args), source_path=args.input, **arguments.boundary_kwargs(args))))
     for stem in args.boundaries:
         layers.append(BoundaryLayer(ds.read_boundaries(stem)))
+    topology = ds.read_boundaries(args.topology_boundaries) if args.topology_boundaries else None
 
     families = args.render.endswith("families")
     sigma = args.map_smooth_sigma if args.map_smooth_sigma is not None else (5.0 if families else 3.0)
@@ -116,13 +128,17 @@ def main(args: argparse.Namespace):
             monoclinic=args.render == "monoclinic-families", branch=args.branch)
         rows = observable_rows(data, args.observable)
     else:
-        if args.render == "phase-aware" and not data.has_phase_information:
+        if args.render in ("phase-aware", "topology-aware") and not data.has_phase_information:
             raise SystemExit("Phase-aware maps need phase information in the dataset.")
+        if args.render == "topology-aware" and topology is None:
+            raise SystemExit("Topology-aware maps require --topology-boundaries from thermophase_boundary_topology.")
         rows = observable_rows(data, args.observable, args.components, args.field_aligned)
         figure = observable_figure(
             data, rows, layers, map_grid, obs_style,
             render=args.render.replace("-", "_"), branch=args.branch, labels=args.labels,
-            colorbar_label=args.colorbar_label, title=args.title)
+            colorbar_label=args.colorbar_label, title=args.title, topology=topology,
+            supercritical_pairs=args.supercritical_pair,
+            supercritical_directions=args.supercritical_direction)
     print(f"Saved: {style.save_figure(figure, args.output)}")
     table_path = Path(f"{args.output.with_suffix('')}.plotted.csv")
     condition_table(data, rows).to_csv(table_path, index=False)

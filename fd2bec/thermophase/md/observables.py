@@ -110,8 +110,14 @@ def condition_observables(
     *,
     material: str = "",
     provenance: Optional[dict] = None,
+    strain_reference_override: Optional[tuple] = None,
 ) -> ds.PhaseDiagramData:
-    """Average every observable over the snapshots of each condition."""
+    """Average every observable over the snapshots of each condition.
+
+    ``strain_reference_override`` is a ``(metric, temperature, n_snapshots)``
+    tuple from :func:`strain_reference`; give it when ``snapshots`` is a
+    subset (e.g. one phase) that must share the reference of the full set.
+    """
     conditions = condition_columns(snapshots, field_to_mv_per_m)
     frame = conditions.copy()
     frame["cell_volume"] = snapshots["cell_volume"].to_numpy(float)
@@ -123,8 +129,9 @@ def condition_observables(
     volume = snapshots["cell_volume"].to_numpy(float)
     if np.any(~np.isfinite(volume)) or np.any(volume <= 0):
         raise ValueError("cell_volume must be finite and strictly positive.")
-    reference_metric, reference_temperature, reference_count = strain_reference(
-        snapshots, conditions["field"].to_numpy(float))
+    reference_metric, reference_temperature, reference_count = (
+        strain_reference_override if strain_reference_override is not None
+        else strain_reference(snapshots, conditions["field"].to_numpy(float)))
     strain = hencky_strain(metric_from_cell(snapshots), reference_metric)
     for component, (i, j) in _STRAIN_INDEX.items():
         frame[f"strain_{component}"] = strain[:, i, j]

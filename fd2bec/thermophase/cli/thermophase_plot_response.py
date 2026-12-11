@@ -58,6 +58,17 @@ def prepare_args(descr: str) -> argparse.ArgumentParser:
                         help="Gaussian width before differentiating, MV/m (default: %(default)s)")
     parser.add_argument("--no-ridge", action="store_true",
                         help="do not draw the Widom-like ridge of the dielectric response")
+    parser.add_argument(
+        "--topology-boundaries", type=Path, default=None, metavar="STEM",
+        help=("bootstrap-supported first-order boundaries; interpolate branches separately "
+              "below their endpoint and mask derivatives on the discontinuity"),
+    )
+    parser.add_argument("--supercritical-pair", nargs=2, action="append", default=[],
+                        metavar=("PHASE_A", "PHASE_B"),
+                        help="phase pair to merge above its supported endpoint (repeatable)")
+    parser.add_argument("--supercritical-direction", action="append", default=[],
+                        metavar="DIRECTION",
+                        help="field direction to which supercritical merging applies (repeatable)")
     parser.add_argument("-b", "--boundaries", nargs="+", type=Path, default=[], metavar="STEM")
     parser.add_argument("--no-computed-boundaries", action="store_true")
     parser.add_argument("--branch", default="equilibrium", choices=ds.BRANCHES)
@@ -81,6 +92,7 @@ def main(args: argparse.Namespace):
         layers.append(BoundaryLayer(extract_boundaries(
             data, boundary_grid, arguments.boundary_settings(args), source_path=args.input, **arguments.boundary_kwargs(args))))
     layers += [BoundaryLayer(ds.read_boundaries(stem)) for stem in args.boundaries]
+    topology = ds.read_boundaries(args.topology_boundaries) if args.topology_boundaries else None
 
     settings = ResponseSettings(
         grid_size=args.response_grid_size,
@@ -102,7 +114,10 @@ def main(args: argparse.Namespace):
         for d in directions:
             series = data.select(field_direction=d, branch=args.branch)
             mask = ((data.table["field_direction"] == d) & (data.table["branch"] == args.branch)).to_numpy()
-            grids = differential_susceptibility(series, vectors[mask], settings, axes)
+            grids = differential_susceptibility(
+                series, vectors[mask], settings, axes, topology, args.supercritical_pair,
+                args.supercritical_direction
+            )
             for name in rows:
                 rows[name].append(Panel(grids[name], series, d, ridge=(name == "epsilon_trace_over_3"
                                                                         and not args.no_ridge)))
@@ -134,7 +149,10 @@ def main(args: argparse.Namespace):
             for d in directions:
                 series = data.select(field_direction=d, branch=args.branch)
                 mask = ((data.table["field_direction"] == d) & (data.table["branch"] == args.branch)).to_numpy()
-                grid = strain_response(series, values[name][mask], settings, axes)
+                grid = strain_response(
+                    series, values[name][mask], settings, axes, topology,
+                    args.supercritical_pair, args.supercritical_direction
+                )
                 per_direction[d][f"piezo_{name}"] = grid
                 row.append(Panel(grid, series, d))
             panels.append(row)
@@ -143,7 +161,10 @@ def main(args: argparse.Namespace):
         titles = [style.direction_label(d) for d in directions]
     else:  # strain-components
         response_style = ResponseStyle(scale="symmetric", show_conditions=False)
-        components = piezoelectric_components(data, settings, args.strain, args.branch)
+        components = piezoelectric_components(
+            data, settings, args.strain, args.branch, topology, args.supercritical_pair,
+            args.supercritical_direction
+        )
         panels = [[Panel(components[J][i]) for i in ("1", "2", "3")] for J in components]
         labels = [rf"$d_{{i{J}}}$ (pm/V)" for J in components]
         titles = [rf"$d_{{{i}J}}$" for i in ("1", "2", "3")]

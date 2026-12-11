@@ -9,6 +9,10 @@ Three renderings, all reading only the phase-diagram dataset:
     Gouraud-shaded triangulations of the conditions, one per dominant phase,
     over a fallback layer of all conditions, so values are not blended across
     phase boundaries (dielectric maps).
+``topology_aware``
+    Phase-conditioned interpolation below bootstrap-supported critical
+    endpoints and one merged interpolation above them.  This is the rendering
+    for observables with a genuine first-order jump.
 ``direction families``
     Colour = polarization-direction family, opacity = |<P>| (direction maps).
 """
@@ -28,6 +32,7 @@ from ..analysis.observables import (
     direction_family_grid,
     dominant_phases,
     observable_grid,
+    topology_aware_observable_grid,
 )
 from ..dataset import PhaseDiagramData
 from . import style
@@ -177,6 +182,25 @@ def draw_phase_aware(ax, series, values, map_grid: GridSettings, norm, obs_style
     return image
 
 
+def draw_topology_aware(ax, series, values, map_grid, norm, obs_style, topology,
+                        supercritical_pairs, supercritical_directions):
+    """Draw a grid whose interpolation respects evidence-supported topology."""
+    grid = topology_aware_observable_grid(
+        series, values, map_grid, topology, supercritical_pairs, supercritical_directions
+    )
+    image = ax.imshow(grid.values, origin="lower", aspect="auto", extent=list(grid.extent),
+                      cmap=obs_style.cmap, norm=norm, interpolation="nearest", zorder=1)
+    levels = _levels(norm, obs_style.contour_levels)
+    if len(levels):
+        t_grid, e_grid = np.meshgrid(grid.temperature, grid.field)
+        ax.contour(t_grid, e_grid, grid.values, levels=levels,
+                   colors=obs_style.contour_color, linewidths=obs_style.contour_width, zorder=2)
+    if obs_style.show_conditions:
+        ax.scatter(grid.points[:, 0], grid.points[:, 1], color="black", marker="+",
+                   s=obs_style.condition_size, zorder=3)
+    return image
+
+
 def _finish_axes(ax, map_grid: GridSettings):
     if map_grid.temperature_limits is not None:
         ax.set_xlim(*map_grid.temperature_limits)
@@ -201,10 +225,15 @@ def observable_figure(
     colorbar_label: Optional[str] = None,
     title: Optional[str] = None,
     map_style: MapStyle = MapStyle(),
+    topology=None,
+    supercritical_pairs=(),
+    supercritical_directions=(),
 ) -> Figure:
     """Rows = quantities, columns = field directions."""
-    if render not in ("smooth", "phase_aware"):
-        raise ValueError("render must be 'smooth' or 'phase_aware'.")
+    if render not in ("smooth", "phase_aware", "topology_aware"):
+        raise ValueError("render must be 'smooth', 'phase_aware' or 'topology_aware'.")
+    if render == "topology_aware" and topology is None:
+        raise ValueError("topology_aware rendering needs bootstrap-supported boundaries.")
     directions = data.field_directions()
     figure, axes = _figure(len(rows), len(directions), obs_style.panel_size)
     labels = list(labels) if labels else [_row_label(name, units) for name, units, _ in rows]
@@ -224,8 +253,15 @@ def observable_figure(
             if series.table.empty:
                 ax.set_visible(False)
                 continue
-            draw = draw_smooth if render == "smooth" else draw_phase_aware
-            image = draw(ax, series, values[mask], map_grid, norm, obs_style) or image
+            if render == "smooth":
+                image = draw_smooth(ax, series, values[mask], map_grid, norm, obs_style) or image
+            elif render == "phase_aware":
+                image = draw_phase_aware(ax, series, values[mask], map_grid, norm, obs_style) or image
+            else:
+                image = draw_topology_aware(
+                    ax, series, values[mask], map_grid, norm, obs_style, topology,
+                    supercritical_pairs, supercritical_directions,
+                ) or image
             if obs_style.mark_clipped:
                 above = values[mask] > norm.vmax
                 if above.any():
