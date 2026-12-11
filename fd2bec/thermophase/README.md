@@ -21,6 +21,7 @@ folder for the design and the port of the existing MD/clustering workflow, and
 | Command | Role |
 |---|---|
 | `thermophase_cluster_train` | producer: HDBSCAN on MD snapshot features (train or reuse a model) |
+| `thermophase_cluster_possibilistic` | possibilistic c-means memberships (each in [0, 1], not summing to 1) of every snapshot to fixed reference clusters, e.g. the zero-field HDBSCAN phases |
 | `thermophase_cluster_to_dataset` | producer: cluster assignments → phase fractions dataset |
 | `thermophase_cluster_plot_diagnostics` | producer diagnostics: features, clusters, pair plots |
 | `thermophase_md_observables` | producer: per-condition MD averages (P, lattice, strain, dielectric tensor) |
