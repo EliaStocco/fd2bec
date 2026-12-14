@@ -146,6 +146,7 @@ generate_domain_variants = "fd2bec.cli.symmetry.generate_domain_variants:main"
 generate_inequivalent_pairs = "fd2bec.cli.symmetry.generate_inequivalent_pairs:main"
 space_group = "fd2bec.cli.symmetry.space_group:main"
 space_group_dataset = "fd2bec.cli.symmetry.space_group_dataset:main"
+space_group_generators = "fd2bec.cli.symmetry.space_group_generators:main"
 standardize_centrosymmetric = "fd2bec.cli.symmetry.standardize_centrosymmetric:main"
 tensor_symmetries = "fd2bec.cli.symmetry.tensor_symmetries:main"
 
