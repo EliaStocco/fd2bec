@@ -1,0 +1,49 @@
+{
+  "mode": "trained_model",
+  "features": [
+    "polarization_without_oxn_2",
+    "lattice_distortion",
+    "polarization_direction_max"
+  ],
+  "n_clusters": 4,
+  "noise_fraction": 0.25851851851851854,
+  "cluster_label_ordering": {
+    "rule": "descending mean temperature at the smallest |field_intensity|",
+    "reference_field_intensity": 0.0,
+    "old_to_new": {
+      "2": 0,
+      "3": 1,
+      "1": 2,
+      "0": 3
+    },
+    "old_label_mean_temperature": {
+      "2": 276.61971830985914,
+      "3": 203.8053097345133,
+      "1": 142.6605504587156,
+      "0": 85.38461538461539
+    }
+  },
+  "model_parameters": {
+    "algorithm": "best",
+    "allow_single_cluster": false,
+    "alpha": 1.0,
+    "approx_min_span_tree": true,
+    "branch_detection_data": false,
+    "cluster_selection_epsilon": 0.1,
+    "cluster_selection_epsilon_max": Infinity,
+    "cluster_selection_method": "eom",
+    "cluster_selection_persistence": 0.0,
+    "core_dist_n_jobs": 4,
+    "gen_min_span_tree": false,
+    "leaf_size": 40,
+    "match_reference_implementation": false,
+    "max_cluster_size": 0,
+    "memory": "Memory(location=None)",
+    "metric": "euclidean",
+    "min_cluster_size": 100,
+    "min_samples": 100,
+    "p": null,
+    "prediction_data": true
+  },
+  "n_assigned_rows": 2700
+}

@@ -37,6 +37,13 @@ mace-polar = [
     "mace-torch>=0.3.16",
     "graph-longrange @ git+https://github.com/WillBaldwin0/graph_electrostatics.git@v0.4.0",
 ]
+# Incubating subpackage fd2bec.thermophase (phase diagrams). Only the
+# clustering producer needs these; the CSV + JSON data format needs pandas only.
+thermophase = [
+    "hdbscan",
+    "scikit-learn",
+    "joblib",
+]
 
 # dev-mp = [
 #     "pylint",

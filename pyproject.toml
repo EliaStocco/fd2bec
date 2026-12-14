@@ -37,6 +37,13 @@ mace-polar = [
     "mace-torch>=0.3.16",
     "graph-longrange @ git+https://github.com/WillBaldwin0/graph_electrostatics.git@v0.4.0",
 ]
+# Incubating subpackage fd2bec.thermophase (phase diagrams). Only the
+# clustering producer needs these; the CSV + JSON data format needs pandas only.
+thermophase = [
+    "hdbscan",
+    "scikit-learn",
+    "joblib",
+]
 
 # dev-mp = [
 #     "pylint",
@@ -83,6 +90,12 @@ prepare_aims = "fd2bec.cli.aims.prepare_aims:main"
 prepare_aims_dataset = "fd2bec.cli.aims.prepare_aims_dataset:main"
 rerun_prepare_aims = "fd2bec.cli.aims.rerun_prepare_aims:main"
 
+# --- asdm ---
+asdm_phase_cells = "fd2bec.cli.asdm.asdm_phase_cells:main"
+asdm_relax = "fd2bec.cli.asdm.asdm_relax:main"
+asdm_run = "fd2bec.cli.asdm.asdm_run:main"
+asdm_transitions = "fd2bec.cli.asdm.asdm_transitions:main"
+
 # --- dFdE ---
 build_dataset4dFdE = "fd2bec.cli.dFdE.build_dataset4dFdE:main"
 dFdE2bec = "fd2bec.cli.dFdE.dFdE2bec:main"
@@ -124,6 +137,10 @@ add_oxidation_numbers = "fd2bec.cli.ml.add_oxidation_numbers:main"
 mace_polar_dPdR = "fd2bec.cli.ml.mace_polar_dPdR:main"
 mace_polar_dPdS = "fd2bec.cli.ml.mace_polar_dPdS:main"
 
+# --- models ---
+fd2bec_eval_model = "fd2bec.cli.models.fd2bec_eval_model:main"
+fd2bec_store_model = "fd2bec.cli.models.fd2bec_store_model:main"
+
 # --- periodic ---
 generate_supercell = "fd2bec.cli.periodic.generate_supercell:main"
 
@@ -149,6 +166,33 @@ space_group_dataset = "fd2bec.cli.symmetry.space_group_dataset:main"
 space_group_generators = "fd2bec.cli.symmetry.space_group_generators:main"
 standardize_centrosymmetric = "fd2bec.cli.symmetry.standardize_centrosymmetric:main"
 tensor_symmetries = "fd2bec.cli.symmetry.tensor_symmetries:main"
+
+# --- thermophase ---
+thermophase_basin_evidence = "fd2bec.thermophase.cli.thermophase_basin_evidence:main"
+thermophase_boundaries = "fd2bec.thermophase.cli.thermophase_boundaries:main"
+thermophase_boundary_jumps = "fd2bec.thermophase.cli.thermophase_boundary_jumps:main"
+thermophase_boundary_topology = "fd2bec.thermophase.cli.thermophase_boundary_topology:main"
+thermophase_cluster_plot_diagnostics = "fd2bec.thermophase.cli.thermophase_cluster_plot_diagnostics:main"
+thermophase_cluster_possibilistic = "fd2bec.thermophase.cli.thermophase_cluster_possibilistic:main"
+thermophase_cluster_to_dataset = "fd2bec.thermophase.cli.thermophase_cluster_to_dataset:main"
+thermophase_cluster_train = "fd2bec.thermophase.cli.thermophase_cluster_train:main"
+thermophase_estimate_critical_point = "fd2bec.thermophase.cli.thermophase_estimate_critical_point:main"
+thermophase_md_average_lattice_extxyz = "fd2bec.thermophase.cli.thermophase_md_average_lattice_extxyz:main"
+thermophase_md_fit_correlations = "fd2bec.thermophase.cli.thermophase_md_fit_correlations:main"
+thermophase_md_observables = "fd2bec.thermophase.cli.thermophase_md_observables:main"
+thermophase_md_phase_resolved_observables = "fd2bec.thermophase.cli.thermophase_md_phase_resolved_observables:main"
+thermophase_merge = "fd2bec.thermophase.cli.thermophase_merge:main"
+thermophase_phase_conditioned_jumps = "fd2bec.thermophase.cli.thermophase_phase_conditioned_jumps:main"
+thermophase_plot_observable = "fd2bec.thermophase.cli.thermophase_plot_observable:main"
+thermophase_plot_phase_diagram = "fd2bec.thermophase.cli.thermophase_plot_phase_diagram:main"
+thermophase_plot_phase_surfaces = "fd2bec.thermophase.cli.thermophase_plot_phase_surfaces:main"
+thermophase_plot_piecewise = "fd2bec.thermophase.cli.thermophase_plot_piecewise:main"
+thermophase_plot_response = "fd2bec.thermophase.cli.thermophase_plot_response:main"
+thermophase_plot_uncertainty = "fd2bec.thermophase.cli.thermophase_plot_uncertainty:main"
+thermophase_propose_conditions = "fd2bec.thermophase.cli.thermophase_propose_conditions:main"
+thermophase_scp_to_dataset = "fd2bec.thermophase.cli.thermophase_scp_to_dataset:main"
+thermophase_snapshot_blocks = "fd2bec.thermophase.cli.thermophase_snapshot_blocks:main"
+thermophase_validate = "fd2bec.thermophase.cli.thermophase_validate:main"
 
 [tool.pylint.main]
 # Analyse import fallback blocks. This can be used to support both Python 2 and 3
