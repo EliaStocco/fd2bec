@@ -4,8 +4,8 @@ on: push
 
 jobs:
   test:
-    # ubuntu-latest (26.04) no longer provides Python 3.9; 22.04 still does.
-    runs-on: ubuntu-22.04
+    # ubuntu-latest (26.04) no longer provides Python 3.9
+    runs-on: ubuntu-24.04
 
     strategy:
       fail-fast: false

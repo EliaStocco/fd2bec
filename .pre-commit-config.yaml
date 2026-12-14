@@ -13,7 +13,6 @@ repos:
     rev: v0.4.0
     hooks:
       - id: ruff
-      - id: ruff-format
 
   - repo: https://github.com/psf/black
     rev: 24.8.0
