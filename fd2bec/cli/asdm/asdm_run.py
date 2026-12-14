@@ -63,7 +63,7 @@ def prepare_args(descr: str) -> argparse.ArgumentParser:
 
 @cli(prepare_args, description)
 def main(args: argparse.Namespace):
-    from fd2bec.thermophase.dataset import direction_label, direction_vector
+    from fd2bec.geometry import direction_label, direction_vector
 
     args.output.mkdir(parents=True, exist_ok=True)
     direction = direction_label(args.field_direction)
