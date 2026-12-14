@@ -1,4 +1,5 @@
-from typing import Union
+import re
+from typing import Optional, Union
 
 import numpy as np
 from ase.cell import Cell
@@ -98,3 +99,34 @@ def cart2frac(cell: Union[np.ndarray, Cell], v: np.ndarray = None) -> np.ndarray
     matrix = frac2cart(cell)
     matrix = np.linalg.inv(matrix)
     return matrix
+
+
+# ---------------------------------------#
+# Miller-type direction labels, e.g. of an applied electric field
+def direction_vector(label: str) -> Optional[np.ndarray]:
+    """Return the unit vector of a Miller-type label such as ``"011"`` or ``"-110"``.
+
+    Returns ``None`` for labels that are not three (optionally negative)
+    digits, or that describe the zero vector.
+    """
+    if not isinstance(label, str) or re.fullmatch(r"(-?\d){3}", label) is None:
+        return None
+    vector = np.array([int(token) for token in re.findall(r"-?\d", label)], dtype=float)
+    norm = np.linalg.norm(vector)
+    return None if norm == 0 else vector / norm
+
+
+def direction_label(value) -> str:
+    """Return a three-index label: ``1 → "001"``, ``11 → "011"``, ``"111" → "111"``.
+
+    Simulation tables often store the direction as an integer, which drops
+    leading zeros; up to three digits are zero-padded back.
+    """
+    text = str(value).strip()
+    if re.fullmatch(r"\d+\.0", text):  # integers read back as floats
+        text = text[:-2]
+    if re.fullmatch(r"\d{1,3}", text):
+        return text.zfill(3)
+    if re.fullmatch(r"(-?\d){3}", text):
+        return text
+    raise ValueError(f"Cannot interpret field direction {value!r} as three Miller indices.")
