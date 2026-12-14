@@ -2,9 +2,10 @@
 
 Free energies ``G_p(T, E)`` of a series (one field direction and branch) are
 interpolated linearly on the T–E grid, each phase only over the conditions
-where it exists, as differences from the lowest free energy of each condition
-(that common reference is interpolated over all conditions and added back);
-no smoothing is applied, since the data are deterministic.
+where it exists; no smoothing is applied, since the data are deterministic.
+G itself is interpolated, not its difference from the per-condition minimum:
+that minimum has kinks exactly at the phase crossings, and interpolating it
+on a different triangulation than the phase would displace the crossings.
 With mirroring, interpolation uses the measured E ≥ 0 conditions and the grid
 is evaluated at |E|: G is even in E but has a cusp at E = 0 in polar phases
 (∂G/∂E = −P changes sign with the domain), which interpolating across E = 0
@@ -86,20 +87,11 @@ def energy_grids(series: ds.PhaseDiagramData, settings: GridSettings):
         e_grid = np.abs(e_grid)
     grids: Dict[str, np.ndarray] = {}
     existence: Dict[str, np.ndarray] = {}
-    table = np.column_stack([series.table[ds.FREE_ENERGY_PREFIX + p].to_numpy(float)[rows] for p in phases])
-    # Interpolate each phase relative to the lowest free energy of its condition
-    # (a smooth, common reference known everywhere): G varies steeply with T, so
-    # interpolating G itself across the large triangles of a phase that exists
-    # only in part of the plane would be badly biased; the argmin is unaffected.
-    reference_values = np.nanmin(np.where(np.isfinite(table), table, np.nan), axis=1)
-    known = np.isfinite(reference_values)
-    reference = _interpolate(points[known], reference_values[known], t_grid, e_grid)
-    for index, phase in enumerate(phases):
-        values = table[:, index]
+    for phase in phases:
+        values = series.table[ds.FREE_ENERGY_PREFIX + phase].to_numpy(float)[rows]
         finite = np.isfinite(values)
         existence[phase] = griddata(points, finite.astype(float), (t_grid, e_grid), method="linear")
-        grids[phase] = reference + _interpolate(points[finite], values[finite] - reference_values[finite],
-                                                t_grid, e_grid)
+        grids[phase] = _interpolate(points[finite], values[finite], t_grid, e_grid)
         # Outside its existence region a phase has no free energy.
         grids[phase] = np.where(existence[phase] >= 0.5, grids[phase], np.nan)
     return temperature, field, grids, existence
